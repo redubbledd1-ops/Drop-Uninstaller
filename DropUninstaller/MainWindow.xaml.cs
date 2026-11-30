@@ -9,24 +9,26 @@ namespace DropUninstaller;
 public partial class MainWindow : Window
 {
     private readonly ICollectionView _resultsView;
+    private readonly List<InstalledApp> _apps;
+    private readonly List<AppMatchResult> _results;
 
     public MainWindow()
     {
         InitializeComponent();
 
-        var apps = new RegistryUninstallScanner().ScanAll();
+        _apps = new RegistryUninstallScanner().ScanAll().ToList();
         var shortcuts = new ShortcutResolver().ScanStartMenu();
-        var results = new AppShortcutMatcher().Match(apps, shortcuts)
+        _results = new AppShortcutMatcher().Match(_apps, shortcuts)
             .OrderBy(r => r.Status)
             .ThenBy(r => r.App.DisplayName)
             .ToList();
 
-        AppsListView.ItemsSource = results;
-        _resultsView = CollectionViewSource.GetDefaultView(results);
+        AppsListView.ItemsSource = _results;
+        _resultsView = CollectionViewSource.GetDefaultView(_results);
         _resultsView.Filter = FilterByName;
 
-        var mismatches = results.Count(r => r.Status != MatchStatus.Matched);
-        Title = $"Drop Uninstaller — {results.Count} apps, {mismatches} zonder nette match";
+        var mismatches = _results.Count(r => r.Status != MatchStatus.Matched);
+        Title = $"Drop Uninstaller — {_results.Count} apps, {mismatches} zonder nette match";
     }
 
     private bool FilterByName(object item)
@@ -41,6 +43,57 @@ public partial class MainWindow : Window
     private void SearchBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) =>
         _resultsView.Refresh();
 
+    private void DropZone_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void DropZone_Drop(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop))
+            return;
+
+        var paths = (string[])e.Data.GetData(DataFormats.FileDrop);
+        var dropped = paths.FirstOrDefault();
+        if (dropped is null)
+            return;
+
+        var targetPath = dropped;
+        if (dropped.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                targetPath = new ShortcutResolver().Resolve(dropped).TargetPath;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, $"Kon snelkoppeling niet lezen:\n{ex.Message}",
+                    "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+        }
+
+        var match = new PathAppMatcher().FindBestMatch(targetPath, _apps);
+        if (match is null)
+        {
+            MessageBox.Show(this,
+                $"Geen passende registry-installatie gevonden voor:\n{targetPath}",
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var row = _results.FirstOrDefault(r => r.App.RegistryKeyPath == match.App.RegistryKeyPath);
+        if (row is null)
+            return;
+
+        SearchBox.Text = string.Empty;
+        AppsListView.SelectedItem = row;
+        AppsListView.ScrollIntoView(row);
+
+        TryUninstall(row);
+    }
+
     private void UninstallButton_Click(object sender, RoutedEventArgs e)
     {
         if (AppsListView.SelectedItem is not AppMatchResult selected)
@@ -50,6 +103,11 @@ public partial class MainWindow : Window
             return;
         }
 
+        TryUninstall(selected);
+    }
+
+    private void TryUninstall(AppMatchResult selected)
+    {
         var uninstallString = selected.App.UninstallString ?? selected.App.QuietUninstallString;
         if (string.IsNullOrWhiteSpace(uninstallString))
         {

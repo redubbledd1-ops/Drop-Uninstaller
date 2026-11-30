@@ -28,10 +28,10 @@ public sealed class AppShortcutMatcher
                 continue;
             }
 
-            var referenceFolder = GetReferenceFolder(app);
-            var targetFolder = GetFolder(candidate.TargetPath);
+            var referenceFolder = PathHelpers.GetReferenceFolder(app);
+            var targetFolder = PathHelpers.GetFolder(candidate.TargetPath);
 
-            if (referenceFolder is null || IsSameOrAncestorFolder(referenceFolder, targetFolder))
+            if (referenceFolder is null || PathHelpers.IsSameOrAncestorFolder(referenceFolder, targetFolder))
             {
                 results.Add(new AppMatchResult { App = app, Shortcut = candidate, Status = MatchStatus.Matched });
             }
@@ -77,46 +77,4 @@ public sealed class AppShortcutMatcher
 
     private static string Normalize(string s) =>
         new(s.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
-
-    private static string? GetReferenceFolder(InstalledApp app)
-    {
-        if (!string.IsNullOrWhiteSpace(app.InstallLocation))
-            return NormalizeFolder(app.InstallLocation);
-
-        var fromIcon = GetFolder(StripArgs(app.DisplayIcon));
-        if (fromIcon is not null)
-            return fromIcon;
-
-        return GetFolder(StripArgs(app.UninstallString));
-    }
-
-    private static string? GetFolder(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-            return null;
-        try
-        {
-            return NormalizeFolder(Path.GetDirectoryName(path));
-        }
-        catch (ArgumentException)
-        {
-            return null;
-        }
-    }
-
-    private static string? NormalizeFolder(string? path) =>
-        string.IsNullOrWhiteSpace(path) ? null : path.TrimEnd('\\', '/').ToLowerInvariant();
-
-    /// UninstallString/DisplayIcon sometimes carry "C:\path\uninstall.exe" /args or extra ",0" icon index.
-    private static string? StripArgs(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            return null;
-        var trimmed = value.Trim().TrimStart('"');
-        var endQuote = trimmed.IndexOf('"');
-        return endQuote >= 0 ? trimmed[..endQuote] : trimmed.Split(',')[0];
-    }
-
-    private static bool IsSameOrAncestorFolder(string reference, string? target) =>
-        target is not null && (target == reference || target.StartsWith(reference + "\\") || reference.StartsWith(target + "\\"));
 }

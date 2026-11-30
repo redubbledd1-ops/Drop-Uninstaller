@@ -4,8 +4,13 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:DropUninstaller"
+        xmlns:conv="clr-namespace:DropUninstaller.Converters"
         mc:Ignorable="d"
-        Title="Drop Uninstaller" Height="450" Width="800">
+        Title="Drop Uninstaller" Height="450" Width="800"
+        AllowDrop="True" DragOver="DropZone_DragOver" Drop="DropZone_Drop">
+    <Window.Resources>
+        <conv:AppIconConverter x:Key="AppIconConverter"/>
+    </Window.Resources>
     <Grid Margin="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -13,13 +18,25 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <TextBox x:Name="SearchBox" Grid.Row="0" Margin="0,0,0,8" Padding="4"
-                 TextChanged="SearchBox_TextChanged"
-                 ToolTip="Zoek op naam..."/>
+        <StackPanel Grid.Row="0" Margin="0,0,0,8">
+            <TextBox x:Name="SearchBox" Padding="4"
+                     TextChanged="SearchBox_TextChanged"
+                     ToolTip="Zoek op naam..."/>
+            <TextBlock Text="Sleep een .lnk of .exe hierheen om de bijpassende registry-entry te vinden"
+                       Foreground="Gray" FontSize="11" Margin="0,4,0,0"/>
+        </StackPanel>
 
         <ListView x:Name="AppsListView" Grid.Row="1" SelectionMode="Single">
             <ListView.View>
                 <GridView>
+                    <GridViewColumn Header="Icon" Width="32">
+                        <GridViewColumn.CellTemplate>
+                            <DataTemplate>
+                                <Image Width="20" Height="20"
+                                       Source="{Binding Converter={StaticResource AppIconConverter}}"/>
+                            </DataTemplate>
+                        </GridViewColumn.CellTemplate>
+                    </GridViewColumn>
                     <GridViewColumn Header="DisplayName" DisplayMemberBinding="{Binding App.DisplayName}" Width="240"/>
                     <GridViewColumn Header="Status" DisplayMemberBinding="{Binding Status}" Width="90"/>
                     <GridViewColumn Header="InstallLocation" DisplayMemberBinding="{Binding App.InstallLocation}" Width="260"/>
