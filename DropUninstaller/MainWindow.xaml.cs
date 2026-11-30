@@ -17,18 +17,44 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        // Dragging a file onto the .exe/shortcut ICON (desktop, taskbar, "Open with")
+        // launches a new process with that path as argv[1] — no window Drop event fires
+        // for that, so handle it the same way right after the window is loaded. The
+        // full list window has nothing useful to show for this quick action, so keep
+        // it out of the way (minimized, not full-screen in the user's face) and only
+        // surface the confirm dialog itself.
+        var arg = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault();
+        if (arg is not null)
+            WindowState = WindowState.Minimized;
+
         AppsListView.ItemsSource = _results;
         _resultsView = CollectionViewSource.GetDefaultView(_results);
         _resultsView.Filter = FilterByName;
 
         Rescan();
 
-        // Dragging a file onto the .exe/shortcut ICON (desktop, taskbar, "Open with")
-        // launches a new process with that path as argv[1] — no window Drop event fires
-        // for that, so handle it the same way right after the window is loaded.
-        var droppedViaArgs = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault();
-        if (droppedViaArgs is not null)
-            Loaded += (_, _) => ResolveAndUninstall(droppedViaArgs);
+        if (arg is "/emptyrecyclebin")
+            Loaded += (_, _) => { EmptyRecycleBin(); Close(); };
+        else if (arg is not null)
+            Loaded += (_, _) => { ResolveAndUninstall(arg); Close(); };
+
+        SetupJumpList();
+    }
+
+    /// Adds a "Leeg Prullenbak" task to the app's taskbar/Start right-click
+    /// menu, so emptying the Recycle Bin doesn't require opening the window.
+    private static void SetupJumpList()
+    {
+        var exePath = Environment.ProcessPath ?? Environment.GetCommandLineArgs()[0];
+        var jumpList = new System.Windows.Shell.JumpList();
+        jumpList.JumpItems.Add(new System.Windows.Shell.JumpTask
+        {
+            Title = "Leeg Prullenbak",
+            ApplicationPath = exePath,
+            Arguments = "/emptyrecyclebin",
+            IconResourcePath = exePath
+        });
+        System.Windows.Shell.JumpList.SetJumpList(Application.Current, jumpList);
     }
 
     /// Re-reads the registry and Start Menu, records any app that disappeared
@@ -64,6 +90,43 @@ public partial class MainWindow : Window
     }
 
     private void RefreshButton_Click(object sender, RoutedEventArgs e) => Rescan();
+
+    private void OpenRecycleBinButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            new RecycleBinService().Open();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Kon Prullenbak niet openen:\n{ex.Message}",
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void EmptyRecycleBinButton_Click(object sender, RoutedEventArgs e) => EmptyRecycleBin();
+
+    private void EmptyRecycleBin()
+    {
+        var confirmed = MessageBox.Show(this,
+            "Prullenbak definitief legen?\n\nAlle bestanden erin worden permanent verwijderd en kunnen niet worden teruggehaald.",
+            "Bevestig legen Prullenbak", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+
+        if (confirmed != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            new RecycleBinService().Empty();
+            MessageBox.Show(this, "Prullenbak geleegd.", "Drop Uninstaller",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Kon Prullenbak niet legen:\n{ex.Message}",
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
 
     private void DeletedAppsButton_Click(object sender, RoutedEventArgs e)
     {

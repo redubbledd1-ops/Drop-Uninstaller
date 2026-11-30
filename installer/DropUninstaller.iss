@@ -7,7 +7,8 @@
 #define MyAppVersion "0.1.0"
 #define MyAppPublisher "redubbledd1-ops"
 #define MyAppExeName "DropUninstaller.exe"
-#define MyPublishDir "..\DropUninstaller\bin\Release\publish-v5"
+#define MyPublishDir "..\DropUninstaller\bin\Release\publish-v6"
+#define MyIconFile "..\DropUninstaller\Assets\app.ico"
 
 [Setup]
 AppId={{B6B8E4B5-6B9A-4B7C-9E9E-6D2F9C0D3F1A}
@@ -17,6 +18,7 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 UninstallDisplayIcon={app}\{#MyAppExeName}
+SetupIconFile={#MyIconFile}
 OutputDir=output
 OutputBaseFilename=DropUninstaller-Setup-{#MyAppVersion}
 Compression=lzma2

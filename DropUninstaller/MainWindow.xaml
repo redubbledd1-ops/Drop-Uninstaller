@@ -47,10 +47,16 @@
             </ListView.View>
         </ListView>
 
-        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0" HorizontalAlignment="Right">
-            <Button Content="Verwijderde apps" Padding="12,6" Margin="0,0,8,0" Click="DeletedAppsButton_Click"/>
-            <Button Content="Vernieuw lijst" Padding="12,6" Margin="0,0,8,0" Click="RefreshButton_Click"/>
-            <Button x:Name="UninstallButton" Content="Uninstall geselecteerde app" Padding="12,6" Click="UninstallButton_Click"/>
-        </StackPanel>
+        <DockPanel Grid.Row="2" Margin="0,8,0,0">
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                <Button Content="Prullenbak openen" Padding="12,6" Margin="0,0,8,0" Click="OpenRecycleBinButton_Click"/>
+                <Button Content="Prullenbak legen" Padding="12,6" Click="EmptyRecycleBinButton_Click"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Verwijderde apps" Padding="12,6" Margin="0,0,8,0" Click="DeletedAppsButton_Click"/>
+                <Button Content="Vernieuw lijst" Padding="12,6" Margin="0,0,8,0" Click="RefreshButton_Click"/>
+                <Button x:Name="UninstallButton" Content="Uninstall geselecteerde app" Padding="12,6" Click="UninstallButton_Click"/>
+            </StackPanel>
+        </DockPanel>
     </Grid>
 </Window>
