@@ -10,9 +10,11 @@
         <ListView x:Name="AppsListView" Margin="8">
             <ListView.View>
                 <GridView>
-                    <GridViewColumn Header="DisplayName" DisplayMemberBinding="{Binding DisplayName}" Width="280"/>
-                    <GridViewColumn Header="Hive" DisplayMemberBinding="{Binding Hive}" Width="100"/>
-                    <GridViewColumn Header="InstallLocation" DisplayMemberBinding="{Binding InstallLocation}" Width="380"/>
+                    <GridViewColumn Header="DisplayName" DisplayMemberBinding="{Binding App.DisplayName}" Width="240"/>
+                    <GridViewColumn Header="Status" DisplayMemberBinding="{Binding Status}" Width="90"/>
+                    <GridViewColumn Header="InstallLocation" DisplayMemberBinding="{Binding App.InstallLocation}" Width="260"/>
+                    <GridViewColumn Header="ShortcutTarget" DisplayMemberBinding="{Binding Shortcut.TargetPath}" Width="260"/>
+                    <GridViewColumn Header="Reason" DisplayMemberBinding="{Binding Reason}" Width="300"/>
                 </GridView>
             </ListView.View>
         </ListView>

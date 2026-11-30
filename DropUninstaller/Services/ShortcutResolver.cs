@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.IO;
 using DropUninstaller.Models;
 
 namespace DropUninstaller.Services;
@@ -31,6 +32,32 @@ public sealed class ShortcutResolver
 
     [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
     private class ShellLink;
+
+    public IReadOnlyList<ShortcutInfo> ScanStartMenu()
+    {
+        var dirs = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms)
+        };
+
+        var results = new List<ShortcutInfo>();
+        foreach (var dir in dirs.Distinct().Where(Directory.Exists))
+        {
+            foreach (var lnkPath in Directory.EnumerateFiles(dir, "*.lnk", SearchOption.AllDirectories))
+            {
+                try
+                {
+                    results.Add(Resolve(lnkPath));
+                }
+                catch (COMException)
+                {
+                    // Corrupt or inaccessible shortcut — skip rather than abort the scan.
+                }
+            }
+        }
+        return results;
+    }
 
     public ShortcutInfo Resolve(string lnkPath)
     {
