@@ -7,7 +7,7 @@
 #define MyAppVersion "0.1.0"
 #define MyAppPublisher "redubbledd1-ops"
 #define MyAppExeName "DropUninstaller.exe"
-#define MyPublishDir "..\DropUninstaller\bin\Release\publish-v6"
+#define MyPublishDir "..\DropUninstaller\bin\Release\publish-v7"
 #define MyIconFile "..\DropUninstaller\Assets\app.ico"
 
 [Setup]
@@ -32,7 +32,8 @@ Name: "dutch"; MessagesFile: "compiler:Languages\Dutch.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
+Name: "taskbaricon"; Description: "Vastmaken aan taakbalk"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
 
 [Files]
 Source: "{#MyPublishDir}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
@@ -43,3 +44,48 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// Pinning to the taskbar has no supported public API on Windows 10/11 — this
+// uses the shell's "Aan taakbalk vastmaken" context-menu verb via automation,
+// the same unsupported trick every installer that offers this relies on.
+// Microsoft has progressively restricted it (it silently no-ops on some
+// Windows 11 builds), so this is best-effort: if it fails, nothing breaks,
+// the user just doesn't get a pinned icon and can pin it manually.
+procedure TryPinToTaskbar(FilePath: string);
+var
+  ShellObj: Variant;
+  Folder: Variant;
+  FolderItem: Variant;
+  Verbs: Variant;
+  Verb: Variant;
+  VerbName: string;
+  i: Integer;
+begin
+  try
+    ShellObj := CreateOleObject('Shell.Application');
+    Folder := ShellObj.Namespace(ExtractFileDir(FilePath));
+    FolderItem := Folder.ParseName(ExtractFileName(FilePath));
+    Verbs := FolderItem.Verbs;
+    for i := 0 to Verbs.Count - 1 do
+    begin
+      Verb := Verbs.Item(i);
+      VerbName := Lowercase(String(Verb.Name));
+      // Match on the verb's name containing "taakbalk" (NL) or "taskbar" (EN)
+      // rather than an exact string, since the exact label is locale-specific.
+      if (Pos('taakbalk', VerbName) > 0) or (Pos('taskbar', VerbName) > 0) then
+      begin
+        Verb.DoIt;
+        Break;
+      end;
+    end;
+  except
+    // Best-effort only — swallow any failure.
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and WizardIsTaskSelected('taskbaricon') then
+    TryPinToTaskbar(ExpandConstant('{app}\{#MyAppExeName}'));
+end;
