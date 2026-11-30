@@ -29,6 +29,13 @@ public partial class MainWindow : Window
 
         var mismatches = _results.Count(r => r.Status != MatchStatus.Matched);
         Title = $"Drop Uninstaller — {_results.Count} apps, {mismatches} zonder nette match";
+
+        // Dragging a file onto the .exe/shortcut ICON (desktop, taskbar, "Open with")
+        // launches a new process with that path as argv[1] — no window Drop event fires
+        // for that, so handle it the same way right after the window is loaded.
+        var droppedViaArgs = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault();
+        if (droppedViaArgs is not null)
+            Loaded += (_, _) => ResolveAndUninstall(droppedViaArgs);
     }
 
     private bool FilterByName(object item)
@@ -56,9 +63,12 @@ public partial class MainWindow : Window
 
         var paths = (string[])e.Data.GetData(DataFormats.FileDrop);
         var dropped = paths.FirstOrDefault();
-        if (dropped is null)
-            return;
+        if (dropped is not null)
+            ResolveAndUninstall(dropped);
+    }
 
+    private void ResolveAndUninstall(string dropped)
+    {
         var targetPath = dropped;
         if (dropped.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
         {
