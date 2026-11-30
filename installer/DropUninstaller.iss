@@ -7,7 +7,7 @@
 #define MyAppVersion "0.1.0"
 #define MyAppPublisher "redubbledd1-ops"
 #define MyAppExeName "DropUninstaller.exe"
-#define MyPublishDir "..\DropUninstaller\bin\Release\publish-v7"
+#define MyPublishDir "..\DropUninstaller\bin\Release\publish-v8"
 #define MyIconFile "..\DropUninstaller\Assets\app.ico"
 
 [Setup]
@@ -32,14 +32,15 @@ Name: "dutch"; MessagesFile: "compiler:Languages\Dutch.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
-Name: "taskbaricon"; Description: "Vastmaken aan taakbalk"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce dontinheritcheck
+Name: "startmenuicon"; Description: "Snelkoppeling maken in Startmenu"; GroupDescription: "{cm:AdditionalIcons}"; Flags: dontinheritcheck
+Name: "taskbaricon"; Description: "Vastmaken aan taakbalk"; GroupDescription: "{cm:AdditionalIcons}"; Flags: dontinheritcheck
 
 [Files]
 Source: "{#MyPublishDir}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: startmenuicon
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]

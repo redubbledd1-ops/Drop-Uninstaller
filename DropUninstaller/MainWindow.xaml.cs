@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Data;
 using DropUninstaller.Models;
@@ -168,6 +169,18 @@ public partial class MainWindow : Window
 
     private void ResolveAndUninstall(string dropped)
     {
+        // Only .exe/.lnk drops are treated as "this looks like a program" —
+        // everything else (documents, random files, folders, ...) is just
+        // deleted straight to the Recycle Bin, no registry lookup involved.
+        var looksLikeProgram = dropped.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+                                dropped.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase);
+
+        if (!looksLikeProgram)
+        {
+            DeleteDroppedFile(dropped);
+            return;
+        }
+
         var targetPath = dropped;
         if (dropped.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
         {
@@ -187,8 +200,8 @@ public partial class MainWindow : Window
         if (match is null)
         {
             MessageBox.Show(this,
-                $"Geen passende registry-installatie gevonden voor:\n{targetPath}",
-                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Information);
+                $"Dit lijkt een programma, maar er is geen passende registry-installatie voor gevonden:\n{targetPath}\n\nAutomatisch uninstallen is hiervoor niet mogelijk.",
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -201,6 +214,27 @@ public partial class MainWindow : Window
         AppsListView.ScrollIntoView(row);
 
         TryUninstall(row);
+    }
+
+    private void DeleteDroppedFile(string path)
+    {
+        var name = Path.GetFileName(path.TrimEnd('\\'));
+        var confirmed = MessageBox.Show(this,
+            $"'{name}' naar de Prullenbak verplaatsen?",
+            "Bevestig verwijderen", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+
+        if (confirmed != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            FileRecycler.RecycleToBin(path);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Kon '{name}' niet verwijderen:\n{ex.Message}",
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private void UninstallButton_Click(object sender, RoutedEventArgs e)
