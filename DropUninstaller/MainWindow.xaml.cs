@@ -9,26 +9,19 @@ namespace DropUninstaller;
 public partial class MainWindow : Window
 {
     private readonly ICollectionView _resultsView;
-    private readonly List<InstalledApp> _apps;
-    private readonly List<AppMatchResult> _results;
+    private readonly List<InstalledApp> _apps = new();
+    private readonly List<AppMatchResult> _results = new();
+    private readonly List<string> _deletedAppNames = new();
 
     public MainWindow()
     {
         InitializeComponent();
 
-        _apps = new RegistryUninstallScanner().ScanAll().ToList();
-        var shortcuts = new ShortcutResolver().ScanStartMenu();
-        _results = new AppShortcutMatcher().Match(_apps, shortcuts)
-            .OrderBy(r => r.Status)
-            .ThenBy(r => r.App.DisplayName)
-            .ToList();
-
         AppsListView.ItemsSource = _results;
         _resultsView = CollectionViewSource.GetDefaultView(_results);
         _resultsView.Filter = FilterByName;
 
-        var mismatches = _results.Count(r => r.Status != MatchStatus.Matched);
-        Title = $"Drop Uninstaller — {_results.Count} apps, {mismatches} zonder nette match";
+        Rescan();
 
         // Dragging a file onto the .exe/shortcut ICON (desktop, taskbar, "Open with")
         // launches a new process with that path as argv[1] — no window Drop event fires
@@ -36,6 +29,49 @@ public partial class MainWindow : Window
         var droppedViaArgs = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault();
         if (droppedViaArgs is not null)
             Loaded += (_, _) => ResolveAndUninstall(droppedViaArgs);
+    }
+
+    /// Re-reads the registry and Start Menu, records any app that disappeared
+    /// since the last scan as deleted, and refreshes the list.
+    private void Rescan()
+    {
+        var previousNameByKey = _apps.ToDictionary(a => a.RegistryKeyPath, a => a.DisplayName);
+
+        var newApps = new RegistryUninstallScanner().ScanAll().ToList();
+        var newKeys = newApps.Select(a => a.RegistryKeyPath).ToHashSet();
+
+        foreach (var (key, name) in previousNameByKey)
+        {
+            if (!newKeys.Contains(key) && !_deletedAppNames.Contains(name))
+                _deletedAppNames.Add(name);
+        }
+
+        _apps.Clear();
+        _apps.AddRange(newApps);
+
+        var shortcuts = new ShortcutResolver().ScanStartMenu();
+        var newResults = new AppShortcutMatcher().Match(_apps, shortcuts)
+            .OrderBy(r => r.Status)
+            .ThenBy(r => r.App.DisplayName)
+            .ToList();
+
+        _results.Clear();
+        _results.AddRange(newResults);
+        _resultsView.Refresh();
+
+        var mismatches = _results.Count(r => r.Status != MatchStatus.Matched);
+        Title = $"Drop Uninstaller — {_results.Count} apps, {mismatches} zonder nette match";
+    }
+
+    private void RefreshButton_Click(object sender, RoutedEventArgs e) => Rescan();
+
+    private void DeletedAppsButton_Click(object sender, RoutedEventArgs e)
+    {
+        var text = _deletedAppNames.Count == 0
+            ? "Nog geen apps als verwijderd geregistreerd (pas zichtbaar na een Vernieuw-klik als de registry-entry echt weg is)."
+            : string.Join("\n", _deletedAppNames);
+
+        MessageBox.Show(this, text, "Verwijderde apps deze sessie", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private bool FilterByName(object item)
@@ -124,6 +160,40 @@ public partial class MainWindow : Window
             MessageBox.Show(this, $"'{selected.App.DisplayName}' heeft geen UninstallString in de registry.",
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
+        }
+
+        var runningProcess = new RunningProcessChecker().FindRunningProcess(selected.App);
+        if (runningProcess is not null)
+        {
+            var closeFirst = MessageBox.Show(this,
+                $"'{selected.App.DisplayName}' lijkt nog actief te zijn (proces '{runningProcess.ProcessName}', PID {runningProcess.Id}).\n\n" +
+                "Ja = proberen netjes te sluiten en dan verdergaan.\nNee = toch doorgaan terwijl het nog draait (kan resten/corrupte state achterlaten).\nAnnuleren = stoppen.",
+                "Programma draait nog", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Yes);
+
+            if (closeFirst == MessageBoxResult.Cancel)
+                return;
+
+            if (closeFirst == MessageBoxResult.Yes)
+            {
+                try
+                {
+                    runningProcess.CloseMainWindow();
+                    if (!runningProcess.WaitForExit(5000))
+                    {
+                        MessageBox.Show(this,
+                            $"'{selected.App.DisplayName}' sluit niet binnen 5 seconden. Sluit het handmatig en probeer opnieuw.",
+                            "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        return;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this,
+                        $"Kon het programma niet sluiten:\n{ex.Message}\n\nSluit het handmatig en probeer opnieuw.",
+                        "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+            }
         }
 
         var warning = selected.Status switch
