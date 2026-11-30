@@ -7,6 +7,7 @@
         xmlns:conv="clr-namespace:DropUninstaller.Converters"
         mc:Ignorable="d"
         Title="Drop Uninstaller" Height="450" Width="800"
+        Icon="Assets/app.ico"
         AllowDrop="True" DragOver="DropZone_DragOver" Drop="DropZone_Drop">
     <Window.Resources>
         <conv:AppIconConverter x:Key="AppIconConverter"/>
