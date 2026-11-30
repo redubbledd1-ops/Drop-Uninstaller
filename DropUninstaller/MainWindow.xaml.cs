@@ -303,21 +303,24 @@ public partial class MainWindow : Window
             }
         }
 
-        var warning = selected.Status switch
+        if (!_settings.InstantUninstall)
         {
-            MatchStatus.Mismatch =>
-                $"\n\nLET OP: de shortcut van deze app wijst naar een andere map dan de registry-installatie ({selected.Reason}). Controleer of dit echt de juiste app is voor je verdergaat.",
-            MatchStatus.NoShortcut =>
-                "\n\nLET OP: er is geen Start Menu-snelkoppeling gevonden die bij deze naam past. Controleer dat dit de juiste registry-entry is voor je verdergaat.",
-            _ => string.Empty
-        };
+            var warning = selected.Status switch
+            {
+                MatchStatus.Mismatch =>
+                    $"\n\nLET OP: de shortcut van deze app wijst naar een andere map dan de registry-installatie ({selected.Reason}). Controleer of dit echt de juiste app is voor je verdergaat.",
+                MatchStatus.NoShortcut =>
+                    "\n\nLET OP: er is geen Start Menu-snelkoppeling gevonden die bij deze naam past. Controleer dat dit de juiste registry-entry is voor je verdergaat.",
+                _ => string.Empty
+            };
 
-        var confirmed = MessageBox.Show(this,
-            $"'{selected.App.DisplayName}' de-installeren?\n\nUninstallString:\n{uninstallString}{warning}\n\nDit start de uninstaller van de app zelf en kan niet ongedaan gemaakt worden.",
-            "Bevestig uninstall", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            var confirmed = MessageBox.Show(this,
+                $"'{selected.App.DisplayName}' de-installeren?\n\nUninstallString:\n{uninstallString}{warning}\n\nDit start de uninstaller van de app zelf en kan niet ongedaan gemaakt worden.",
+                "Bevestig uninstall", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
 
-        if (confirmed != MessageBoxResult.Yes)
-            return;
+            if (confirmed != MessageBoxResult.Yes)
+                return;
+        }
 
         try
         {

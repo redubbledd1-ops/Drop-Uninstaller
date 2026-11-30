@@ -10,6 +10,7 @@ public sealed class AppSettings
         "DropUninstaller", "settings.json");
 
     public bool InstantDeleteNonPrograms { get; set; } = true;
+    public bool InstantUninstall { get; set; } = true;
 
     public static AppSettings Load()
     {
