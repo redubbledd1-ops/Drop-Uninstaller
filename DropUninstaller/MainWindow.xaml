@@ -6,8 +6,13 @@
         xmlns:local="clr-namespace:DropUninstaller"
         mc:Ignorable="d"
         Title="Drop Uninstaller" Height="450" Width="800">
-    <Grid>
-        <ListView x:Name="AppsListView" Margin="8">
+    <Grid Margin="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <ListView x:Name="AppsListView" Grid.Row="0" SelectionMode="Single">
             <ListView.View>
                 <GridView>
                     <GridViewColumn Header="DisplayName" DisplayMemberBinding="{Binding App.DisplayName}" Width="240"/>
@@ -18,5 +23,9 @@
                 </GridView>
             </ListView.View>
         </ListView>
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,0" HorizontalAlignment="Right">
+            <Button x:Name="UninstallButton" Content="Uninstall geselecteerde app" Padding="12,6" Click="UninstallButton_Click"/>
+        </StackPanel>
     </Grid>
 </Window>

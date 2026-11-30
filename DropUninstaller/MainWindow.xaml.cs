@@ -1,4 +1,5 @@
 ﻿using System.Windows;
+using DropUninstaller.Models;
 using DropUninstaller.Services;
 
 namespace DropUninstaller;
@@ -18,7 +19,42 @@ public partial class MainWindow : Window
 
         AppsListView.ItemsSource = results;
 
-        var mismatches = results.Count(r => r.Status != Models.MatchStatus.Matched);
+        var mismatches = results.Count(r => r.Status != MatchStatus.Matched);
         Title = $"Drop Uninstaller — {results.Count} apps, {mismatches} zonder nette match";
+    }
+
+    private void UninstallButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (AppsListView.SelectedItem is not AppMatchResult selected)
+        {
+            MessageBox.Show(this, "Selecteer eerst een app.", "Drop Uninstaller",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var uninstallString = selected.App.UninstallString ?? selected.App.QuietUninstallString;
+        if (string.IsNullOrWhiteSpace(uninstallString))
+        {
+            MessageBox.Show(this, $"'{selected.App.DisplayName}' heeft geen UninstallString in de registry.",
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var confirmed = MessageBox.Show(this,
+            $"'{selected.App.DisplayName}' de-installeren?\n\nUninstallString:\n{uninstallString}\n\nDit start de uninstaller van de app zelf en kan niet ongedaan gemaakt worden.",
+            "Bevestig uninstall", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+
+        if (confirmed != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            new UninstallLauncher().Launch(uninstallString);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Kon uninstaller niet starten:\n{ex.Message}",
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 }
