@@ -1,4 +1,6 @@
-﻿using System.Windows;
+﻿using System.ComponentModel;
+using System.Windows;
+using System.Windows.Data;
 using DropUninstaller.Models;
 using DropUninstaller.Services;
 
@@ -6,6 +8,8 @@ namespace DropUninstaller;
 
 public partial class MainWindow : Window
 {
+    private readonly ICollectionView _resultsView;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -18,10 +22,24 @@ public partial class MainWindow : Window
             .ToList();
 
         AppsListView.ItemsSource = results;
+        _resultsView = CollectionViewSource.GetDefaultView(results);
+        _resultsView.Filter = FilterByName;
 
         var mismatches = results.Count(r => r.Status != MatchStatus.Matched);
         Title = $"Drop Uninstaller — {results.Count} apps, {mismatches} zonder nette match";
     }
+
+    private bool FilterByName(object item)
+    {
+        if (string.IsNullOrWhiteSpace(SearchBox.Text))
+            return true;
+
+        return item is AppMatchResult result &&
+               result.App.DisplayName.Contains(SearchBox.Text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void SearchBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) =>
+        _resultsView.Refresh();
 
     private void UninstallButton_Click(object sender, RoutedEventArgs e)
     {
