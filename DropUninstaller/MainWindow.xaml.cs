@@ -13,6 +13,7 @@ public partial class MainWindow : Window
     private readonly List<InstalledApp> _apps = new();
     private readonly List<AppMatchResult> _results = new();
     private readonly List<string> _deletedAppNames = new();
+    private readonly AppSettings _settings = AppSettings.Load();
 
     public MainWindow()
     {
@@ -219,12 +220,16 @@ public partial class MainWindow : Window
     private void DeleteDroppedFile(string path)
     {
         var name = Path.GetFileName(path.TrimEnd('\\'));
-        var confirmed = MessageBox.Show(this,
-            $"'{name}' naar de Prullenbak verplaatsen?",
-            "Bevestig verwijderen", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
 
-        if (confirmed != MessageBoxResult.Yes)
-            return;
+        if (!_settings.InstantDeleteNonPrograms)
+        {
+            var confirmed = MessageBox.Show(this,
+                $"'{name}' naar de Prullenbak verplaatsen?",
+                "Bevestig verwijderen", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+
+            if (confirmed != MessageBoxResult.Yes)
+                return;
+        }
 
         try
         {
@@ -235,6 +240,11 @@ public partial class MainWindow : Window
             MessageBox.Show(this, $"Kon '{name}' niet verwijderen:\n{ex.Message}",
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private void SettingsButton_Click(object sender, RoutedEventArgs e)
+    {
+        new SettingsWindow(_settings) { Owner = this }.ShowDialog();
     }
 
     private void UninstallButton_Click(object sender, RoutedEventArgs e)

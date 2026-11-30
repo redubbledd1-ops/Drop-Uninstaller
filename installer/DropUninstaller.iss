@@ -7,7 +7,7 @@
 #define MyAppVersion "0.1.0"
 #define MyAppPublisher "redubbledd1-ops"
 #define MyAppExeName "DropUninstaller.exe"
-#define MyPublishDir "..\DropUninstaller\bin\Release\publish-v8"
+#define MyPublishDir "..\DropUninstaller\bin\Release\publish-v10"
 #define MyIconFile "..\DropUninstaller\Assets\app.ico"
 
 [Setup]
@@ -26,6 +26,7 @@ SolidCompression=yes
 ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes
 WizardStyle=modern
+UsePreviousTasks=no
 
 [Languages]
 Name: "dutch"; MessagesFile: "compiler:Languages\Dutch.isl"

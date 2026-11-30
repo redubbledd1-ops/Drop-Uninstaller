@@ -1,0 +1,39 @@
+using System.IO;
+using System.Text.Json;
+
+namespace DropUninstaller.Services;
+
+public sealed class AppSettings
+{
+    private static readonly string SettingsPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "DropUninstaller", "settings.json");
+
+    public bool InstantDeleteNonPrograms { get; set; } = true;
+
+    public static AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(SettingsPath))
+            {
+                var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath));
+                if (loaded is not null)
+                    return loaded;
+            }
+        }
+        catch
+        {
+            // Corrupt or unreadable settings file — fall back to defaults.
+        }
+
+        return new AppSettings();
+    }
+
+    public void Save()
+    {
+        var dir = Path.GetDirectoryName(SettingsPath)!;
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(SettingsPath, JsonSerializer.Serialize(this));
+    }
+}

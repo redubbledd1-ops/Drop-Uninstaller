@@ -1,0 +1,13 @@
+<Window x:Class="DropUninstaller.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Instellingen" Height="180" Width="420"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize">
+    <StackPanel Margin="16">
+        <CheckBox x:Name="InstantDeleteCheckBox" Content="Niet-programma bestanden direct verwijderen (geen bevestiging)"
+                  Checked="InstantDeleteCheckBox_Changed" Unchecked="InstantDeleteCheckBox_Changed"/>
+        <TextBlock Text="Sleep je iets dat geen programma lijkt (geen .exe/.lnk) naar het venster, dan gaat het meteen naar de Prullenbak. Staat dit uit, dan wordt elke keer eerst om bevestiging gevraagd."
+                   TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,8,0,0"/>
+        <Button Content="Sluiten" HorizontalAlignment="Right" Padding="12,6" Margin="0,16,0,0" Click="CloseButton_Click"/>
+    </StackPanel>
+</Window>
