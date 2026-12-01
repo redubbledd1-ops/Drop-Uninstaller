@@ -15,8 +15,8 @@ public sealed class AppSettings
     /// "auto" (detect Dutch, else English), "nl", or "en".
     public string Language { get; set; } = "auto";
 
-    public int FileHistoryRetentionDays { get; set; } = 30;
-    public int ProgramHistoryRetentionDays { get; set; } = 30;
+    public int FileHistoryRetentionDays { get; set; } = 90;
+    public int ProgramHistoryRetentionDays { get; set; } = 90;
 
     /// "apps" or "recyclebin" — which tab is selected when the app opens.
     public string StartPage { get; set; } = "recyclebin";
@@ -39,7 +39,7 @@ public sealed class AppSettings
 
     /// Seconds between automatic refreshes of the active tab's list, or 0 to
     /// disable auto-refresh entirely.
-    public int AutoRefreshIntervalSeconds { get; set; } = 0;
+    public int AutoRefreshIntervalSeconds { get; set; } = 3;
 
     /// "DeletedAt" or "Kind" — sort field for the "Verwijderd" history tab.
     public string DeletedAppsSortBy { get; set; } = "DeletedAt";
