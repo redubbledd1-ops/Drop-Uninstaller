@@ -70,6 +70,13 @@ public partial class MainWindow : Window
 
         if (arg is "/emptyrecyclebin")
             Loaded += (_, _) => { EmptyRecycleBin(); Close(); };
+        else if (arg is "/setcontextmenu=1" or "/setcontextmenu=0")
+        {
+            // Used by the installer's post-install step, run silently with
+            // the chosen task's checked state — no window ever shows.
+            var enabled = arg == "/setcontextmenu=1";
+            Loaded += (_, _) => { ContextMenuIntegration.SetEnabled(enabled); Close(); };
+        }
         else if (arg is not null)
             Loaded += (_, _) => { ResolveAndUninstall(arg); Close(); };
         else
@@ -77,6 +84,11 @@ public partial class MainWindow : Window
             MainTabControl.SelectedItem = _settings.StartPage == "recyclebin" ? RecycleBinTab : AppsTab;
             if (_settings.StartPage == "recyclebin")
                 RefreshRecycleBinList();
+
+            // Keep the registry entry in sync with the saved setting on every
+            // normal launch (cheap, idempotent) — only here, never on the
+            // quick one-shot uninstall path, to keep that path instant.
+            ContextMenuIntegration.SetEnabled(_settings.ContextMenuUninstall);
         }
 
         ApplyRecycleBinViewMode();

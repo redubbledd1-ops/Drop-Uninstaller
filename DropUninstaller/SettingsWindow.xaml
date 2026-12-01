@@ -17,6 +17,12 @@
         <TextBlock x:Name="InstantUninstallHint"
                    TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,8,0,0"/>
 
+        <CheckBox x:Name="ContextMenuUninstallCheckBox"
+                  Margin="0,20,0,0"
+                  Checked="ContextMenuUninstallCheckBox_Changed" Unchecked="ContextMenuUninstallCheckBox_Changed"/>
+        <TextBlock x:Name="ContextMenuUninstallHint"
+                   TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,8,0,0"/>
+
         <TextBlock x:Name="LanguageLabel" Margin="0,20,0,4"/>
         <ComboBox x:Name="LanguageComboBox" HorizontalAlignment="Left" Width="220"
                   SelectionChanged="LanguageComboBox_SelectionChanged">

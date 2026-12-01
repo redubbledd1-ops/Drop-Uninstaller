@@ -33,6 +33,10 @@ public sealed class AppSettings
     public string RecycleBinSortBy { get; set; } = "DeletedAt";
     public bool RecycleBinSortDescending { get; set; } = true;
 
+    /// Adds an "Uninstall with Drop Uninstaller" entry to the right-click
+    /// menu of .exe files and shortcuts (HKCU, no admin rights needed).
+    public bool ContextMenuUninstall { get; set; } = true;
+
     public static AppSettings Load()
     {
         try

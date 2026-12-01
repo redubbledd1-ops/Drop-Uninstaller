@@ -43,6 +43,7 @@ public partial class SettingsWindow : Window
 
         InstantDeleteCheckBox.IsChecked = _settings.InstantDeleteNonPrograms;
         InstantUninstallCheckBox.IsChecked = _settings.InstantUninstall;
+        ContextMenuUninstallCheckBox.IsChecked = _settings.ContextMenuUninstall;
         LanguageComboBox.SelectedItem = _settings.Language switch
         {
             "nl" => LanguageDutchItem,
@@ -83,6 +84,12 @@ public partial class SettingsWindow : Window
             "Herkent de app een gedropt bestand als een geïnstalleerd programma, dan start de uninstaller meteen zonder bevestiging. Staat dit uit, dan wordt elke keer eerst om bevestiging gevraagd.",
             "When the app recognizes a dropped file as an installed program, it starts the uninstaller immediately with no confirmation. Turn this off to be asked for confirmation every time.");
 
+        ContextMenuUninstallCheckBox.Content = t("'Uninstallen met Drop Uninstaller' tonen bij rechtermuisklik",
+            "Show 'Uninstall with Drop Uninstaller' on right-click");
+        ContextMenuUninstallHint.Text = t(
+            "Voegt een optie toe aan het rechtermuisklik-menu van .exe-bestanden en snelkoppelingen om ze direct met Drop Uninstaller te uninstallen.",
+            "Adds an option to the right-click menu of .exe files and shortcuts to uninstall them directly with Drop Uninstaller.");
+
         LanguageLabel.Text = t("Taal", "Language");
         LanguageAutoItem.Content = t("Automatisch herkennen (standaard Engels, herkent Nederlands)",
             "Automatic detection (defaults to English, recognizes Dutch)");
@@ -113,6 +120,13 @@ public partial class SettingsWindow : Window
     {
         _settings.InstantUninstall = InstantUninstallCheckBox.IsChecked == true;
         _settings.Save();
+    }
+
+    private void ContextMenuUninstallCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        _settings.ContextMenuUninstall = ContextMenuUninstallCheckBox.IsChecked == true;
+        _settings.Save();
+        ContextMenuIntegration.SetEnabled(_settings.ContextMenuUninstall);
     }
 
     private void LanguageComboBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
@@ -155,7 +169,7 @@ public partial class SettingsWindow : Window
         Foreground = dark ? System.Windows.Media.Brushes.White : System.Windows.SystemColors.ControlTextBrush;
 
         var controlFg = Foreground;
-        foreach (var checkBox in new ContentControl[] { InstantDeleteCheckBox, InstantUninstallCheckBox })
+        foreach (var checkBox in new ContentControl[] { InstantDeleteCheckBox, InstantUninstallCheckBox, ContextMenuUninstallCheckBox })
             checkBox.Foreground = controlFg;
 
         foreach (var comboBox in new[] { LanguageComboBox, FileRetentionComboBox, ProgramRetentionComboBox, ThemeComboBox, StartPageComboBox })

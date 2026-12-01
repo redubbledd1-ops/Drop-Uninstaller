@@ -4,10 +4,10 @@
 ; ..\DropUninstaller\bin\Release\publish-v5\DropUninstaller.exe
 
 #define MyAppName "Drop Uninstaller"
-#define MyAppVersion "1.10.0"
+#define MyAppVersion "1.11.0"
 #define MyAppPublisher "redubbledd1-ops"
 #define MyAppExeName "DropUninstaller.exe"
-#define MyPublishDir "..\DropUninstaller\bin\Release\publish-v110"
+#define MyPublishDir "..\DropUninstaller\bin\Release\publish-v111"
 #define MyIconFile "..\DropUninstaller\Assets\app.ico"
 
 [Setup]
@@ -36,6 +36,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce dontinheritcheck
 Name: "startmenuicon"; Description: "Snelkoppeling maken in Startmenu"; GroupDescription: "{cm:AdditionalIcons}"; Flags: dontinheritcheck
 Name: "taskbaricon"; Description: "Vastmaken aan taakbalk"; GroupDescription: "{cm:AdditionalIcons}"; Flags: dontinheritcheck
+Name: "contextmenu"; Description: "'Uninstallen met Drop Uninstaller' tonen bij rechtermuisklik op .exe-bestanden en snelkoppelingen"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce dontinheritcheck
 
 [Files]
 Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -45,6 +46,8 @@ Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: startmen
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
+Filename: "{app}\{#MyAppExeName}"; Parameters: "/setcontextmenu=1"; Flags: runhidden; Check: WizardIsTaskSelected('contextmenu')
+Filename: "{app}\{#MyAppExeName}"; Parameters: "/setcontextmenu=0"; Flags: runhidden; Check: not WizardIsTaskSelected('contextmenu')
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
@@ -90,4 +93,17 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if (CurStep = ssPostInstall) and WizardIsTaskSelected('taskbaricon') then
     TryPinToTaskbar(ExpandConstant('{app}\{#MyAppExeName}'));
+end;
+
+// Cleanup for the "Uninstallen met Drop Uninstaller" context menu entry,
+// registered under HKCU by DropUninstaller.exe itself (see
+// ContextMenuIntegration.cs) — removed here directly rather than calling the
+// exe again, since by this point in an uninstall it may already be gone.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\exefile\shell\DropUninstall');
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\lnkfile\shell\DropUninstall');
+  end;
 end;
