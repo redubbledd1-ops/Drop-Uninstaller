@@ -40,7 +40,8 @@ public static class DeletionHistory
             var retentionDays = e.Kind == DeletionKind.File
                 ? settings.FileHistoryRetentionDays
                 : settings.ProgramHistoryRetentionDays;
-            return (now - e.DeletedAtUtc).TotalDays <= retentionDays;
+            // Negative retention means "never" — keep the entry forever.
+            return retentionDays < 0 || (now - e.DeletedAtUtc).TotalDays <= retentionDays;
         }).ToList();
 
         if (kept.Count != entries.Count)

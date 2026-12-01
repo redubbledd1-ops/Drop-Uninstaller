@@ -391,7 +391,18 @@ public partial class MainWindow : Window
         RefreshRecycleBinList();
     }
 
-    private void DeleteSelectedMenuItem_Click(object sender, RoutedEventArgs e)
+    private void DeleteSelectedMenuItem_Click(object sender, RoutedEventArgs e) => DeleteSelectedRecycleBinItems();
+
+    private void RecycleBinList_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Delete)
+            return;
+
+        e.Handled = true;
+        DeleteSelectedRecycleBinItems();
+    }
+
+    private void DeleteSelectedRecycleBinItems()
     {
         var items = GetSelectedRecycleBinItems();
         if (items.Count == 0)
@@ -505,6 +516,11 @@ public partial class MainWindow : Window
             Resources[typeof(ListBoxItem)] = FindResource("DarkListBoxItemStyle");
             Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = FindResource("DarkScrollBarStyle");
             Resources[typeof(ScrollViewer)] = FindResource("DarkScrollViewerStyle");
+            // A ListView in GridView mode uses its own internal ScrollViewer
+            // style, keyed by GridView.GridViewScrollViewerStyleKey rather
+            // than resolved by type — the implicit ScrollViewer style above
+            // never reaches it, which is why its corner square stayed white.
+            Resources[System.Windows.Controls.GridView.GridViewScrollViewerStyleKey] = FindResource("DarkScrollViewerStyle");
         }
         else
         {
@@ -513,6 +529,7 @@ public partial class MainWindow : Window
             Resources.Remove(typeof(ListBoxItem));
             Resources.Remove(typeof(System.Windows.Controls.Primitives.ScrollBar));
             Resources.Remove(typeof(ScrollViewer));
+            Resources.Remove(System.Windows.Controls.GridView.GridViewScrollViewerStyleKey);
         }
     }
 
@@ -682,6 +699,17 @@ public partial class MainWindow : Window
         _resultsView.Refresh();
         _recycleBinListFilterView?.Refresh();
         _recycleBinIconsFilterView?.Refresh();
+    }
+
+    /// Escape clears the search box no matter what has focus, so the quick
+    /// search can be dismissed without first clicking back into it.
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || string.IsNullOrEmpty(SearchBox.Text))
+            return;
+
+        e.Handled = true;
+        SearchBox.Text = string.Empty;
     }
 
     private void DropZone_DragOver(object sender, DragEventArgs e)

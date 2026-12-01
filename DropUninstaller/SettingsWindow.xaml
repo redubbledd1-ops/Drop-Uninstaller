@@ -110,6 +110,7 @@
             <ComboBoxItem Tag="30" Content="30"/>
             <ComboBoxItem Tag="90" Content="90"/>
             <ComboBoxItem Tag="365" Content="365"/>
+            <ComboBoxItem x:Name="FileRetentionNeverItem" Tag="-1"/>
         </ComboBox>
 
         <TextBlock x:Name="ProgramRetentionLabel" Margin="0,16,0,4"/>
@@ -119,6 +120,7 @@
             <ComboBoxItem Tag="30" Content="30"/>
             <ComboBoxItem Tag="90" Content="90"/>
             <ComboBoxItem Tag="365" Content="365"/>
+            <ComboBoxItem x:Name="ProgramRetentionNeverItem" Tag="-1"/>
         </ComboBox>
 
         <TextBlock x:Name="ThemeLabel" Margin="0,20,0,4"/>
@@ -139,6 +141,10 @@
         <ComboBox x:Name="AutoRefreshComboBox" HorizontalAlignment="Left" Width="220"
                   SelectionChanged="AutoRefreshComboBox_SelectionChanged">
             <ComboBoxItem x:Name="AutoRefreshOffItem" Tag="0"/>
+            <ComboBoxItem x:Name="AutoRefresh1Item" Tag="1"/>
+            <ComboBoxItem x:Name="AutoRefresh3Item" Tag="3"/>
+            <ComboBoxItem x:Name="AutoRefresh5Item" Tag="5"/>
+            <ComboBoxItem x:Name="AutoRefresh10Item" Tag="10"/>
             <ComboBoxItem x:Name="AutoRefresh15Item" Tag="15"/>
             <ComboBoxItem x:Name="AutoRefresh30Item" Tag="30"/>
             <ComboBoxItem x:Name="AutoRefresh60Item" Tag="60"/>

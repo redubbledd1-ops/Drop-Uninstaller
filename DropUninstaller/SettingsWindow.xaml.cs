@@ -59,6 +59,10 @@ public partial class SettingsWindow : Window
 
         AutoRefreshComboBox.SelectedItem = _settings.AutoRefreshIntervalSeconds switch
         {
+            1 => AutoRefresh1Item,
+            3 => AutoRefresh3Item,
+            5 => AutoRefresh5Item,
+            10 => AutoRefresh10Item,
             15 => AutoRefresh15Item,
             30 => AutoRefresh30Item,
             60 => AutoRefresh60Item,
@@ -115,8 +119,15 @@ public partial class SettingsWindow : Window
         StartPageAppsItem.Content = t("Programma-selectie", "Program selection");
         StartPageRecycleBinItem.Content = t("Prullenbak", "Recycle Bin");
 
+        FileRetentionNeverItem.Content = t("Nooit", "Never");
+        ProgramRetentionNeverItem.Content = t("Nooit", "Never");
+
         AutoRefreshLabel.Text = t("Automatisch verversen", "Auto-refresh");
         AutoRefreshOffItem.Content = t("Uit", "Off");
+        AutoRefresh1Item.Content = t("Elke seconde", "Every second");
+        AutoRefresh3Item.Content = t("Elke 3 seconden", "Every 3 seconds");
+        AutoRefresh5Item.Content = t("Elke 5 seconden", "Every 5 seconds");
+        AutoRefresh10Item.Content = t("Elke 10 seconden", "Every 10 seconds");
         AutoRefresh15Item.Content = t("Elke 15 seconden", "Every 15 seconds");
         AutoRefresh30Item.Content = t("Elke 30 seconden", "Every 30 seconds");
         AutoRefresh60Item.Content = t("Elke 60 seconden", "Every 60 seconds");

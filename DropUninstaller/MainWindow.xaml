@@ -9,6 +9,7 @@
         Title="Drop Uninstaller" Height="450" Width="800"
         Icon="Assets/app.ico"
         SizeChanged="Window_SizeChanged"
+        PreviewKeyDown="Window_PreviewKeyDown"
         AllowDrop="True" DragOver="DropZone_DragOver" Drop="DropZone_Drop">
     <Window.Resources>
         <conv:AppIconConverter x:Key="AppIconConverter"/>
@@ -362,7 +363,7 @@
                              Grid, to which MarqueeSelection (attached in code-behind)
                              adds drag-a-rectangle and click-empty-space-to-clear. -->
                         <Grid x:Name="RecycleBinDetailsHost">
-                            <ListView x:Name="RecycleBinListView" SelectionMode="Extended">
+                            <ListView x:Name="RecycleBinListView" SelectionMode="Extended" KeyDown="RecycleBinList_KeyDown">
                                 <ListView.View>
                                     <GridView>
                                         <GridViewColumn DisplayMemberBinding="{Binding Name}" Width="260"/>
@@ -376,7 +377,7 @@
 
                         <Grid x:Name="RecycleBinIconsHost" Visibility="Collapsed">
                             <ListBox x:Name="RecycleBinIconsView" Background="Transparent" BorderThickness="0"
-                                     SelectionMode="Extended"
+                                     SelectionMode="Extended" KeyDown="RecycleBinList_KeyDown"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      ScrollViewer.VerticalScrollBarVisibility="Auto">
                                 <ListBox.ItemsPanel>
