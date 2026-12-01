@@ -4,10 +4,10 @@
 ; ..\DropUninstaller\bin\Release\publish-v5\DropUninstaller.exe
 
 #define MyAppName "Drop Uninstaller"
-#define MyAppVersion "1.25.0"
+#define MyAppVersion "1.38.0"
 #define MyAppPublisher "redubbledd1-ops"
 #define MyAppExeName "DropUninstaller.exe"
-#define MyPublishDir "..\DropUninstaller\bin\Release\publish-v125"
+#define MyPublishDir "..\DropUninstaller\bin\Release\publish-v138"
 #define MyIconFile "..\DropUninstaller\Assets\app.ico"
 
 [Setup]

@@ -119,8 +119,10 @@ public partial class SettingsWindow : Window
         StartPageAppsItem.Content = t("Programma-selectie", "Program selection");
         StartPageRecycleBinItem.Content = t("Prullenbak", "Recycle Bin");
 
-        FileRetentionNeverItem.Content = t("Nooit", "Never");
-        ProgramRetentionNeverItem.Content = t("Nooit", "Never");
+        FileRetentionForeverItem.Content = t("Oneindig", "Forever");
+        ProgramRetentionForeverItem.Content = t("Oneindig", "Forever");
+        FileRetentionNeverItem.Content = t("Nooit (niet bewaren)", "Never (don't keep)");
+        ProgramRetentionNeverItem.Content = t("Nooit (niet bewaren)", "Never (don't keep)");
 
         AutoRefreshLabel.Text = t("Automatisch verversen", "Auto-refresh");
         AutoRefreshOffItem.Content = t("Uit", "Off");
@@ -202,6 +204,10 @@ public partial class SettingsWindow : Window
         // particular draws the system accent blue), same as elsewhere in
         // the app — both need a real template swap, not a color override.
         CloseButton.Style = dark ? (Style)FindResource("DarkButtonStyle") : null;
+        CloseButton.Background = dark
+            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(24, 24, 24))
+            : System.Windows.SystemColors.ControlBrush;
+        CloseButton.Foreground = controlFg;
         if (dark)
             RootScrollViewer.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = FindResource("DarkScrollBarStyle");
         else

@@ -36,6 +36,21 @@ public sealed class AppIconConverter : IValueConverter
     {
         try
         {
+            // A Store/UWP app's logo (from AppxIconResolver) is a plain
+            // raster image, not a PE file with an embedded icon resource —
+            // Icon.ExtractAssociatedIcon can't read it, it needs loading
+            // as a bitmap directly instead.
+            if (path.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+            {
+                var image = new BitmapImage();
+                image.BeginInit();
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.UriSource = new Uri(path);
+                image.EndInit();
+                image.Freeze();
+                return image;
+            }
+
             using var icon = System.Drawing.Icon.ExtractAssociatedIcon(path);
             if (icon is null)
                 return null;

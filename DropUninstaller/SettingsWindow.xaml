@@ -202,7 +202,35 @@
     </Window.Resources>
     <ScrollViewer x:Name="RootScrollViewer" VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="16">
+        <TextBlock x:Name="StartPageLabel"/>
+        <ComboBox x:Name="StartPageComboBox" HorizontalAlignment="Left" Width="220"
+                  SelectionChanged="StartPageComboBox_SelectionChanged">
+            <ComboBoxItem x:Name="StartPageAppsItem" Tag="apps"/>
+            <ComboBoxItem x:Name="StartPageRecycleBinItem" Tag="recyclebin"/>
+        </ComboBox>
+
+        <TextBlock x:Name="AutoRefreshLabel" Margin="0,16,0,4"/>
+        <ComboBox x:Name="AutoRefreshComboBox" HorizontalAlignment="Left" Width="220"
+                  SelectionChanged="AutoRefreshComboBox_SelectionChanged">
+            <ComboBoxItem x:Name="AutoRefreshOffItem" Tag="0"/>
+            <ComboBoxItem x:Name="AutoRefresh1Item" Tag="1"/>
+            <ComboBoxItem x:Name="AutoRefresh3Item" Tag="3"/>
+            <ComboBoxItem x:Name="AutoRefresh5Item" Tag="5"/>
+            <ComboBoxItem x:Name="AutoRefresh10Item" Tag="10"/>
+            <ComboBoxItem x:Name="AutoRefresh15Item" Tag="15"/>
+            <ComboBoxItem x:Name="AutoRefresh30Item" Tag="30"/>
+            <ComboBoxItem x:Name="AutoRefresh60Item" Tag="60"/>
+        </ComboBox>
+
+        <TextBlock x:Name="ThemeLabel" Margin="0,16,0,4"/>
+        <ComboBox x:Name="ThemeComboBox" HorizontalAlignment="Left" Width="220"
+                  SelectionChanged="ThemeComboBox_SelectionChanged">
+            <ComboBoxItem x:Name="ThemeLightItem" Tag="light"/>
+            <ComboBoxItem x:Name="ThemeDarkItem" Tag="dark"/>
+        </ComboBox>
+
         <CheckBox x:Name="InstantDeleteCheckBox"
+                  Margin="0,20,0,0"
                   Checked="InstantDeleteCheckBox_Changed" Unchecked="InstantDeleteCheckBox_Changed"/>
         <TextBlock x:Name="InstantDeleteHint"
                    TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,8,0,0"/>
@@ -234,7 +262,9 @@
             <ComboBoxItem Tag="30" Content="30"/>
             <ComboBoxItem Tag="90" Content="90"/>
             <ComboBoxItem Tag="365" Content="365"/>
-            <ComboBoxItem x:Name="FileRetentionNeverItem" Tag="-1"/>
+            <ComboBoxItem Tag="1825" Content="1825"/>
+            <ComboBoxItem x:Name="FileRetentionForeverItem" Tag="-1"/>
+            <ComboBoxItem x:Name="FileRetentionNeverItem" Tag="0"/>
         </ComboBox>
 
         <TextBlock x:Name="ProgramRetentionLabel" Margin="0,16,0,4"/>
@@ -244,34 +274,9 @@
             <ComboBoxItem Tag="30" Content="30"/>
             <ComboBoxItem Tag="90" Content="90"/>
             <ComboBoxItem Tag="365" Content="365"/>
-            <ComboBoxItem x:Name="ProgramRetentionNeverItem" Tag="-1"/>
-        </ComboBox>
-
-        <TextBlock x:Name="ThemeLabel" Margin="0,20,0,4"/>
-        <ComboBox x:Name="ThemeComboBox" HorizontalAlignment="Left" Width="220"
-                  SelectionChanged="ThemeComboBox_SelectionChanged">
-            <ComboBoxItem x:Name="ThemeLightItem" Tag="light"/>
-            <ComboBoxItem x:Name="ThemeDarkItem" Tag="dark"/>
-        </ComboBox>
-
-        <TextBlock x:Name="StartPageLabel" Margin="0,16,0,4"/>
-        <ComboBox x:Name="StartPageComboBox" HorizontalAlignment="Left" Width="220"
-                  SelectionChanged="StartPageComboBox_SelectionChanged">
-            <ComboBoxItem x:Name="StartPageAppsItem" Tag="apps"/>
-            <ComboBoxItem x:Name="StartPageRecycleBinItem" Tag="recyclebin"/>
-        </ComboBox>
-
-        <TextBlock x:Name="AutoRefreshLabel" Margin="0,16,0,4"/>
-        <ComboBox x:Name="AutoRefreshComboBox" HorizontalAlignment="Left" Width="220"
-                  SelectionChanged="AutoRefreshComboBox_SelectionChanged">
-            <ComboBoxItem x:Name="AutoRefreshOffItem" Tag="0"/>
-            <ComboBoxItem x:Name="AutoRefresh1Item" Tag="1"/>
-            <ComboBoxItem x:Name="AutoRefresh3Item" Tag="3"/>
-            <ComboBoxItem x:Name="AutoRefresh5Item" Tag="5"/>
-            <ComboBoxItem x:Name="AutoRefresh10Item" Tag="10"/>
-            <ComboBoxItem x:Name="AutoRefresh15Item" Tag="15"/>
-            <ComboBoxItem x:Name="AutoRefresh30Item" Tag="30"/>
-            <ComboBoxItem x:Name="AutoRefresh60Item" Tag="60"/>
+            <ComboBoxItem Tag="1825" Content="1825"/>
+            <ComboBoxItem x:Name="ProgramRetentionForeverItem" Tag="-1"/>
+            <ComboBoxItem x:Name="ProgramRetentionNeverItem" Tag="0"/>
         </ComboBox>
 
         <Button x:Name="CloseButton" HorizontalAlignment="Right" Padding="12,6" Margin="0,20,0,0" Click="CloseButton_Click"/>

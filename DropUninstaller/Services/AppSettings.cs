@@ -41,6 +41,10 @@ public sealed class AppSettings
     /// disable auto-refresh entirely.
     public int AutoRefreshIntervalSeconds { get; set; } = 0;
 
+    /// "DeletedAt" or "Kind" — sort field for the "Verwijderd" history tab.
+    public string DeletedAppsSortBy { get; set; } = "DeletedAt";
+    public bool DeletedAppsSortDescending { get; set; } = true;
+
     public static AppSettings Load()
     {
         try

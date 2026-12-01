@@ -17,4 +17,12 @@ public sealed class InstalledApp
     public string? QuietUninstallString { get; init; }
     public bool IsSystemComponent { get; init; }
     public required string RegistryKeyPath { get; init; }
+
+    /// True for a Microsoft Store (AppX/MSIX) package — these have no
+    /// UninstallString and are removed via Remove-AppxPackage instead.
+    public bool IsAppx { get; init; }
+
+    /// Only set when IsAppx is true — the full package identity
+    /// (Name_Version_Architecture__PublisherId) Remove-AppxPackage needs.
+    public string? AppxPackageFullName { get; init; }
 }

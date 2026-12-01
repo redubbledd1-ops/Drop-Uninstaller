@@ -10,6 +10,12 @@ public sealed class DeletionEntry
     public string Name { get; set; } = "";
     public DeletionKind Kind { get; set; }
     public DateTime DeletedAtUtc { get; set; }
+
+    /// The file's or install location's path before it was deleted — used
+    /// by the "Verwijderd" tab's "Kopieer oud adres"/"Open oud adres"
+    /// actions. May be empty for older entries recorded before this field
+    /// existed.
+    public string OriginalPath { get; set; } = "";
 }
 
 /// Persisted on disk (not just in memory) because the app often closes
@@ -21,10 +27,21 @@ public static class DeletionHistory
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "DropUninstaller", "deletion-history.json");
 
-    public static void Record(string name, DeletionKind kind)
+    public static void Record(string name, DeletionKind kind, AppSettings settings, string originalPath = "")
     {
+        // A retention of 0 ("Nooit"/"Never") means don't keep history at all
+        // for this kind — distinct from a negative retention ("Oneindig"/
+        // "Forever"), which keeps it indefinitely. Skip writing the entry
+        // entirely rather than recording it and pruning it on next load, so
+        // it's never written to disk even briefly.
+        var retentionDays = kind == DeletionKind.File
+            ? settings.FileHistoryRetentionDays
+            : settings.ProgramHistoryRetentionDays;
+        if (retentionDays == 0)
+            return;
+
         var entries = Load();
-        entries.Add(new DeletionEntry { Name = name, Kind = kind, DeletedAtUtc = DateTime.UtcNow });
+        entries.Add(new DeletionEntry { Name = name, Kind = kind, DeletedAtUtc = DateTime.UtcNow, OriginalPath = originalPath });
         Save(entries);
     }
 

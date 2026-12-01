@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -8,6 +9,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using System.Threading.Tasks;
 using DropUninstaller.Models;
 using DropUninstaller.Services;
 
@@ -64,6 +66,25 @@ public partial class MainWindow : Window
         AppsListView.ItemsSource = _results;
         _resultsView = CollectionViewSource.GetDefaultView(_results);
         _resultsView.Filter = FilterByName;
+        _appsFilterReady = true;
+
+        // ActualWidth is still 0 before the window is first rendered, so
+        // the real layout decision needs to happen once it actually is.
+        Loaded += (_, _) => UpdateAppsCategoryLayout();
+
+        // The dropdown occasionally opens upward instead of below the
+        // control — force it to always drop down underneath, same as
+        // every ComboBox in SettingsWindow.
+        AppsCategoryComboBox.Loaded += (_, _) =>
+        {
+            // Named "PART_Popup" in the stock Fluent template (light mode)
+            // but "Popup" in the custom DarkComboBoxStyle template (dark
+            // mode, see Window.Resources) — try both.
+            var popup = AppsCategoryComboBox.Template.FindName("PART_Popup", AppsCategoryComboBox) as System.Windows.Controls.Primitives.Popup
+                ?? AppsCategoryComboBox.Template.FindName("Popup", AppsCategoryComboBox) as System.Windows.Controls.Primitives.Popup;
+            if (popup is not null)
+                popup.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        };
 
         // A quick drop-onto-icon of a plain file (not a program) never needs
         // the registry/Start Menu scan at all — skip it so a simple delete
@@ -128,8 +149,34 @@ public partial class MainWindow : Window
         ShortcutColumn.Header = t("Snelkoppeling-doel", "Shortcut target");
         ReasonColumn.Header = t("Reden", "Reason");
 
-        AppsTab.Header = t("Programma's", "Programs");
+        AppsTab.Header = t("Applicaties", "Applications");
+
+        AppsCategoryLabel.Text = t("Weergeven:", "Show:");
+        AppsCategoryAllItem.Content = t("Alle applicaties", "All applications");
+        AppsCategoryStoreItem.Content = t("Microsoft applicaties", "Microsoft applications");
+        AppsCategoryOtherItem.Content = t("Overige applicaties", "Other applications");
+
+        AppsCategoryAllButton.Content = AppsCategoryAllItem.Content;
+        AppsCategoryStoreButton.Content = AppsCategoryStoreItem.Content;
+        AppsCategoryOtherButton.Content = AppsCategoryOtherItem.Content;
+
+        // Button label lengths just changed, which can change whether the
+        // segmented row still fits — re-evaluate the layout.
+        UpdateAppsCategoryLayout();
         RecycleBinTab.Header = t("Prullenbak", "Recycle Bin");
+        DeletedAppsTab.Header = t("Verwijderd", "Deleted");
+
+        DeletedKindColumn.Header = t("Type", "Type");
+        DeletedNameColumn.Header = t("Naam", "Name");
+        DeletedAtColumn.Header = t("Verwijderd op", "Deleted at");
+
+        CopyDeletedNameMenuItem.Header = t("Kopieer naam", "Copy name");
+        CopyDeletedOldPathMenuItem.Header = t("Kopieer oud adres", "Copy old address");
+        OpenDeletedOldPathMenuItem.Header = t("Open oud adres", "Open old address");
+
+        DeletedAppsSortMenuItem.Header = t("Sorteren", "Sort by");
+        SortByDeletedAtTypeMenuItem.Header = t("Type", "Type");
+        SortByDeletedAtDateMenuItem.Header = t("Datum", "Date");
 
         var detailsView = (GridView)RecycleBinListView.View;
         detailsView.Columns[0].Header = t("Naam", "Name");
@@ -139,6 +186,11 @@ public partial class MainWindow : Window
 
         RestoreSelectedMenuItem.Header = t("Terugzetten", "Restore");
         DeleteSelectedMenuItem.Header = t("Verwijderen", "Delete");
+
+        OpenAppMenuItem.Header = t("Open", "Open");
+        CopyAppAddressMenuItem.Header = t("Kopieer adres", "Copy address");
+        OpenAppLocationMenuItem.Header = t("Open locatie", "Open location");
+        DeleteAppMenuItem.Header = t("Verwijder", "Delete");
 
         ViewMenuItem.Header = t("Beeld", "View");
         ViewDetailsMenuItem.Header = t("Details", "Details");
@@ -156,13 +208,11 @@ public partial class MainWindow : Window
         OpenRecycleBinButtonText.Text = t("Prullenbak openen", "Open Recycle Bin");
         EmptyRecycleBinButtonText.Text = t("Prullenbak legen", "Empty Recycle Bin");
         SettingsButtonText.Text = t("Instellingen", "Settings");
-        DeletedAppsButtonText.Text = t("Verwijderd", "Deleted");
         RefreshButtonText.Text = t("Vernieuw lijst", "Refresh list");
 
         OpenRecycleBinButton.ToolTip = OpenRecycleBinButtonText.Text;
         EmptyRecycleBinButton.ToolTip = EmptyRecycleBinButtonText.Text;
         SettingsButton.ToolTip = SettingsButtonText.Text;
-        DeletedAppsButton.ToolTip = DeletedAppsButtonText.Text;
         RefreshButton.ToolTip = RefreshButtonText.Text;
 
         UpdateUninstallButtonLabel();
@@ -199,6 +249,8 @@ public partial class MainWindow : Window
         // items to restore or delete.
         if (RecycleBinTab is not null && ReferenceEquals(MainTabControl.SelectedItem, RecycleBinTab))
             RefreshRecycleBinList();
+        else if (DeletedAppsTab is not null && ReferenceEquals(MainTabControl.SelectedItem, DeletedAppsTab))
+            RefreshDeletedAppsList();
         else
             Rescan();
     }
@@ -210,6 +262,8 @@ public partial class MainWindow : Window
 
         if (RecycleBinTab is not null && ReferenceEquals(MainTabControl.SelectedItem, RecycleBinTab))
             RefreshRecycleBinList();
+        else if (DeletedAppsTab is not null && ReferenceEquals(MainTabControl.SelectedItem, DeletedAppsTab))
+            RefreshDeletedAppsList();
     }
 
     private void ViewDetailsMenuItem_Click(object sender, RoutedEventArgs e) => SetRecycleBinView("details", _settings.RecycleBinIconSize);
@@ -319,6 +373,11 @@ public partial class MainWindow : Window
         }
     }
 
+    private string? _lastRecycleBinSignature;
+
+    private static string ComputeRecycleBinSignature(List<RecycleBinItem> items) =>
+        string.Join('\u0001', items.Select(i => $"{i.Path}|{i.Name}|{i.OriginalLocation}|{i.DeletedAt}|{i.Size}"));
+
     /// Sorting is on the Shell's pre-formatted display strings (the same
     /// ones shown in the columns), not raw byte counts or timestamps — the
     /// Recycle Bin COM API only hands back already-formatted text for these
@@ -334,6 +393,15 @@ public partial class MainWindow : Window
         };
 
         var ordered = _settings.RecycleBinSortDescending ? sorted.Reverse().ToList() : sorted.ToList();
+
+        // Same "skip the rebind if nothing changed" guard as Rescan() — the
+        // signature includes sort order, so an actual sort/view change still
+        // forces a rebuild, but an auto-refresh tick that found an identical
+        // Recycle Bin leaves the lists (and their scroll position) untouched.
+        var signature = ComputeRecycleBinSignature(ordered);
+        if (signature == _lastRecycleBinSignature)
+            return;
+        _lastRecycleBinSignature = signature;
 
         // Rebinding replaces every item object, which drops the selection —
         // remember it by path and put it back, so a refresh or re-sort
@@ -384,11 +452,15 @@ public partial class MainWindow : Window
 
     private static void SetVerticalOffset(FrameworkElement element, double offset)
     {
-        // The ScrollViewer's extent isn't updated yet immediately after an
-        // ItemsSource change — restoring the offset has to wait for the
-        // layout pass that follows, or it gets clamped back to 0.
-        element.Dispatcher.BeginInvoke(DispatcherPriority.Loaded,
-            new Action(() => FindScrollViewer(element)?.ScrollToVerticalOffset(offset)));
+        // Deferring this restore to a later dispatcher operation (as a
+        // previous version did via BeginInvoke) let WPF actually paint one
+        // frame scrolled to the top in between — visible as a glitchy jump
+        // on every refresh. Forcing the layout pass synchronously here
+        // instead means the offset is already corrected before this method
+        // returns, so the screen only ever shows the final, restored state.
+        element.UpdateLayout();
+        FindScrollViewer(element)?.ScrollToVerticalOffset(offset);
+        element.UpdateLayout();
     }
 
     private ICollectionView? _recycleBinListFilterView;
@@ -451,9 +523,9 @@ public partial class MainWindow : Window
             $"Weet je zeker dat je {items.Count} item(s) permanent wilt verwijderen? Dit kan niet ongedaan worden gemaakt.",
             $"Are you sure you want to permanently delete {items.Count} item(s)? This cannot be undone.");
 
-        var result = MessageBox.Show(this, message, "Drop Uninstaller",
-            MessageBoxButton.YesNo, MessageBoxImage.Warning);
-        if (result != MessageBoxResult.Yes)
+        var confirmed = ConfirmDialog.Show(this, message, "Drop Uninstaller",
+            AppLocalization.T("Ja", "Yes"), AppLocalization.T("Nee", "No"), _settings.Theme == "dark");
+        if (!confirmed)
             return;
 
         try
@@ -516,7 +588,7 @@ public partial class MainWindow : Window
 
         foreach (var button in new ContentControl[]
                  {
-                     OpenRecycleBinButton, EmptyRecycleBinButton, DeletedAppsButton,
+                     OpenRecycleBinButton, EmptyRecycleBinButton,
                      RefreshButton, UninstallButton, SettingsButton
                  })
         {
@@ -524,16 +596,35 @@ public partial class MainWindow : Window
             button.Foreground = controlFg;
         }
 
+        DeletedAppsListView.Background = controlBg;
+        DeletedAppsListView.Foreground = controlFg;
+
         var darkTabStyle = dark ? (Style)FindResource("DarkTabItemStyle") : null;
         AppsTab.Style = darkTabStyle;
         RecycleBinTab.Style = darkTabStyle;
+        DeletedAppsTab.Style = darkTabStyle;
+
+        // With both retention settings at "Nooit" nothing is ever recorded,
+        // so the tab would always be empty — hide it rather than show a
+        // permanently blank page. Fall back to the Programs tab if it was
+        // the selected one and just disappeared out from under the user.
+        var deletedAppsTabUsable = _settings.FileHistoryRetentionDays != 0 || _settings.ProgramHistoryRetentionDays != 0;
+        DeletedAppsTab.Visibility = deletedAppsTabUsable ? Visibility.Visible : Visibility.Collapsed;
+        if (!deletedAppsTabUsable && ReferenceEquals(MainTabControl.SelectedItem, DeletedAppsTab))
+            MainTabControl.SelectedItem = AppsTab;
+
+        AppsCategoryLabel.Foreground = controlFg;
+        AppsCategoryComboBox.Foreground = controlFg;
+        AppsCategoryComboBox.Style = dark ? (Style)FindResource("DarkComboBoxStyle") : null;
 
         var darkHeaderStyle = dark ? (Style)FindResource("DarkGridViewHeaderStyle") : null;
         ((GridView)AppsListView.View).ColumnHeaderContainerStyle = darkHeaderStyle;
         ((GridView)RecycleBinListView.View).ColumnHeaderContainerStyle = darkHeaderStyle;
+        ((GridView)DeletedAppsListView.View).ColumnHeaderContainerStyle = darkHeaderStyle;
 
         RecycleBinContextMenu.Background = controlBg;
         RecycleBinContextMenu.Foreground = controlFg;
+        RecycleBinContextMenu.Style = dark ? (Style)FindResource("DarkContextMenuStyle") : null;
 
         // Registering the style under the MenuItem type key makes it the
         // implicit style for every MenuItem resolved through this menu's
@@ -547,6 +638,34 @@ public partial class MainWindow : Window
         {
             RecycleBinContextMenu.Resources.Remove(typeof(MenuItem));
             RecycleBinContextMenu.Resources.Remove(typeof(Separator));
+        }
+
+        DeletedAppsContextMenu.Background = controlBg;
+        DeletedAppsContextMenu.Foreground = controlFg;
+        DeletedAppsContextMenu.Style = dark ? (Style)FindResource("DarkContextMenuStyle") : null;
+        if (dark)
+        {
+            DeletedAppsContextMenu.Resources[typeof(MenuItem)] = FindResource("DarkMenuItemStyle");
+            DeletedAppsContextMenu.Resources[typeof(Separator)] = FindResource("DarkMenuSeparatorStyle");
+        }
+        else
+        {
+            DeletedAppsContextMenu.Resources.Remove(typeof(MenuItem));
+            DeletedAppsContextMenu.Resources.Remove(typeof(Separator));
+        }
+
+        AppsContextMenu.Background = controlBg;
+        AppsContextMenu.Foreground = controlFg;
+        AppsContextMenu.Style = dark ? (Style)FindResource("DarkContextMenuStyle") : null;
+        if (dark)
+        {
+            AppsContextMenu.Resources[typeof(MenuItem)] = FindResource("DarkMenuItemStyle");
+            AppsContextMenu.Resources[typeof(Separator)] = FindResource("DarkMenuSeparatorStyle");
+        }
+        else
+        {
+            AppsContextMenu.Resources.Remove(typeof(MenuItem));
+            AppsContextMenu.Resources.Remove(typeof(Separator));
         }
 
         // Same implicit-style-by-type trick at Window scope: Button's
@@ -590,7 +709,7 @@ public partial class MainWindow : Window
 
         foreach (var text in new[]
                  {
-                     OpenRecycleBinButtonText, EmptyRecycleBinButtonText, DeletedAppsButtonText,
+                     OpenRecycleBinButtonText, EmptyRecycleBinButtonText,
                      RefreshButtonText, UninstallButtonText, SettingsButtonText
                  })
         {
@@ -623,47 +742,93 @@ public partial class MainWindow : Window
         System.Windows.Shell.JumpList.SetJumpList(Application.Current, jumpList);
     }
 
-    /// Re-reads the registry and Start Menu and refreshes the list.
-    private void Rescan()
+    private bool _rescanInProgress;
+    private string? _lastResultsSignature;
+
+    private static string ComputeResultsSignature(List<AppMatchResult> results) =>
+        string.Join('\u0001', results.Select(r =>
+            $"{r.App.RegistryKeyPath}|{r.Status}|{r.Shortcut?.TargetPath}|{r.Reason}"));
+
+    /// Re-reads the registry and Start Menu and refreshes the list. The
+    /// registry read, the Start Menu .lnk scan and the match-up are all pure
+    /// file/registry I/O with no dependency on Shell.Application COM (unlike
+    /// RecycleBinContents, which does need the UI thread's STA apartment),
+    /// so they run on a background thread — this used to block the whole
+    /// window (including mid-drag marquee selection) for the entire scan,
+    /// which is what made auto-refresh feel laggy. A re-entrancy guard skips
+    /// a tick if the previous scan is still running, so a short auto-refresh
+    /// interval can't pile up overlapping scans.
+    private async void Rescan()
     {
-        // Match objects are recreated below, so remember the current
-        // selection by its stable registry key path and restore it
-        // afterwards — otherwise a rescan/auto-refresh would silently
-        // deselect whatever the user was about to uninstall.
-        var selectedKeys = AppsListView.SelectedItems.Cast<AppMatchResult>()
-            .Select(r => r.App.RegistryKeyPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (_rescanInProgress)
+            return;
 
-        // Clearing/refilling the backing collection resets the ListView's
-        // own ScrollViewer to the top — remember the scroll offset and put
-        // it back, so an auto-refresh doesn't visibly jump the list around
-        // while the user is scrolled down looking at something.
-        var scrollOffset = GetVerticalOffset(AppsListView);
+        _rescanInProgress = true;
+        try
+        {
+            var (newApps, newResults, signature) = await Task.Run(() =>
+            {
+                var apps = new RegistryUninstallScanner().ScanAll().ToList();
+                var shortcuts = new ShortcutResolver().ScanStartMenu();
+                var results = new AppShortcutMatcher().Match(apps, shortcuts).ToList();
 
-        var newApps = new RegistryUninstallScanner().ScanAll().ToList();
+                // Store/UWP apps are exposed to Start Menu as virtual shell
+                // items, not real .lnk files, so AppShortcutMatcher's .lnk
+                // lookup wouldn't find a shortcut even for a healthy install.
+                // There's nothing to "match" for them either way — list them
+                // directly as Matched rather than a misleading NoShortcut.
+                var appxApps = new AppxPackageScanner().ScanAll().ToList();
+                apps.AddRange(appxApps);
+                results.AddRange(appxApps.Select(app => new AppMatchResult { App = app, Shortcut = null, Status = MatchStatus.Matched }));
 
-        _apps.Clear();
-        _apps.AddRange(newApps);
+                var ordered = results.OrderBy(r => r.Status).ThenBy(r => r.App.DisplayName).ToList();
+                return (apps, ordered, ComputeResultsSignature(ordered));
+            });
 
-        var shortcuts = new ShortcutResolver().ScanStartMenu();
-        var newResults = new AppShortcutMatcher().Match(_apps, shortcuts)
-            .OrderBy(r => r.Status)
-            .ThenBy(r => r.App.DisplayName)
-            .ToList();
+            // Nothing actually changed since the last scan — skip touching the
+            // list entirely. This is what the scroll-position capture/restore
+            // trick couldn't fully fix: at a 1-second interval the user is
+            // often still scrolling while the background scan is running, so
+            // an offset captured before the scan is stale by the time it's
+            // restored after. Not rebinding at all when there's nothing new
+            // sidesteps that race rather than chasing it.
+            if (signature == _lastResultsSignature)
+                return;
 
-        _results.Clear();
-        _results.AddRange(newResults);
-        _resultsView.Refresh();
+            _lastResultsSignature = signature;
 
-        AppsListView.SelectedItems.Clear();
-        foreach (var result in _results.Where(r => selectedKeys.Contains(r.App.RegistryKeyPath)))
-            AppsListView.SelectedItems.Add(result);
+            // Match objects are recreated below, so remember the current
+            // selection by its stable registry key path and restore it
+            // afterwards — otherwise a rescan/auto-refresh would silently
+            // deselect whatever the user was about to uninstall. Captured
+            // only now (not before the scan) so it reflects where the user
+            // has actually scrolled/selected by the time the rebind happens.
+            var selectedKeys = AppsListView.SelectedItems.Cast<AppMatchResult>()
+                .Select(r => r.App.RegistryKeyPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var scrollOffset = GetVerticalOffset(AppsListView);
 
-        SetVerticalOffset(AppsListView, scrollOffset);
+            _apps.Clear();
+            _apps.AddRange(newApps);
 
-        var mismatches = _results.Count(r => r.Status != MatchStatus.Matched);
-        Title = AppLocalization.Dutch
-            ? $"Drop Uninstaller — {_results.Count} apps, {mismatches} zonder nette match"
-            : $"Drop Uninstaller — {_results.Count} apps, {mismatches} without a clean match";
+            _results.Clear();
+            _results.AddRange(newResults);
+            _resultsView.Refresh();
+
+            AppsListView.SelectedItems.Clear();
+            foreach (var result in _results.Where(r => selectedKeys.Contains(r.App.RegistryKeyPath)))
+                AppsListView.SelectedItems.Add(result);
+
+            SetVerticalOffset(AppsListView, scrollOffset);
+
+            var mismatches = _results.Count(r => r.Status != MatchStatus.Matched);
+            Title = AppLocalization.Dutch
+                ? $"Drop Uninstaller — {_results.Count} apps, {mismatches} zonder nette match"
+                : $"Drop Uninstaller — {_results.Count} apps, {mismatches} without a clean match";
+        }
+        finally
+        {
+            _rescanInProgress = false;
+        }
     }
 
     /// One shared refresh button now covers both tabs — it refreshes
@@ -693,6 +858,9 @@ public partial class MainWindow : Window
 
     private void EmptyRecycleBin()
     {
+        if (_recycleBinItems.Count == 0)
+            return;
+
         var confirmed = MessageBox.Show(this,
             AppLocalization.T(
                 "Prullenbak definitief legen?\n\nAlle bestanden erin worden permanent verwijderd en kunnen niet worden teruggehaald.",
@@ -717,34 +885,171 @@ public partial class MainWindow : Window
         }
     }
 
-    private void DeletedAppsButton_Click(object sender, RoutedEventArgs e)
+    private sealed class DeletedAppsRow
     {
-        var entries = DeletionHistory.LoadPruned(_settings)
-            .OrderByDescending(e => e.DeletedAtUtc)
-            .ToList();
+        public required string Kind { get; init; }
+        public required string Name { get; init; }
+        public required string DeletedAt { get; init; }
+        public required DateTime DeletedAtUtc { get; init; }
+        public required string OriginalPath { get; init; }
 
-        var text = entries.Count == 0
-            ? AppLocalization.T("Nog niets verwijderd.", "Nothing deleted yet.")
-            : string.Join("\n", entries.Select(entry =>
-            {
-                var kind = entry.Kind == DeletionKind.Program
-                    ? AppLocalization.T("Programma", "Program")
-                    : AppLocalization.T("Bestand", "File");
-                var local = entry.DeletedAtUtc.ToLocalTime();
-                return $"[{local:yyyy-MM-dd HH:mm}] {kind}: {entry.Name}";
-            }));
-
-        MessageBox.Show(this, text, AppLocalization.T("Verwijderde bestanden en programma's", "Deleted files and programs"),
-            MessageBoxButton.OK, MessageBoxImage.Information);
+        public string IconGlyph => Services.FileTypeIcon.GetGlyph(Name, OriginalPath);
     }
 
-    private bool FilterByName(object item)
+    private ICollectionView? _deletedAppsFilterView;
+
+    private bool FilterDeletedAppsByName(object item)
     {
         if (string.IsNullOrWhiteSpace(SearchBox.Text))
             return true;
 
-        return item is AppMatchResult result &&
+        return item is DeletedAppsRow row &&
+               row.Name.Contains(SearchBox.Text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void SortByDeletedAtTypeMenuItem_Click(object sender, RoutedEventArgs e) => SetDeletedAppsSort("Kind");
+    private void SortByDeletedAtDateMenuItem_Click(object sender, RoutedEventArgs e) => SetDeletedAppsSort("DeletedAt");
+
+    private void SetDeletedAppsSort(string field)
+    {
+        _settings.DeletedAppsSortDescending = _settings.DeletedAppsSortBy == field && !_settings.DeletedAppsSortDescending;
+        _settings.DeletedAppsSortBy = field;
+        _settings.Save();
+        RefreshDeletedAppsList();
+    }
+
+    private void UpdateDeletedAppsSortMenuChecks()
+    {
+        SortByDeletedAtTypeMenuItem.IsChecked = _settings.DeletedAppsSortBy == "Kind";
+        SortByDeletedAtDateMenuItem.IsChecked = _settings.DeletedAppsSortBy == "DeletedAt";
+    }
+
+    private string? _lastDeletedAppsSignature;
+
+    private static string ComputeDeletedAppsSignature(List<DeletedAppsRow> rows) =>
+        string.Join('\u0001', rows.Select(r => $"{r.Kind}|{r.Name}|{r.DeletedAt}|{r.OriginalPath}"));
+
+    /// Populates the "Verwijderd" tab from the deletion history — called
+    /// whenever that tab becomes active, so it always reflects anything
+    /// deleted since the window opened, not just what was there at startup.
+    /// Like Rescan()/BindRecycleBinItems(), it skips the rebind entirely
+    /// (so selection/scroll are never disturbed) when the history hasn't
+    /// actually changed since last time — otherwise every auto-refresh
+    /// tick would re-read and re-bind the history file for nothing.
+    private void RefreshDeletedAppsList()
+    {
+        var rows = DeletionHistory.LoadPruned(_settings)
+            .Select(entry => new DeletedAppsRow
+            {
+                Kind = entry.Kind == DeletionKind.Program
+                    ? AppLocalization.T("Programma", "Program")
+                    : AppLocalization.T("Bestand", "File"),
+                Name = entry.Name,
+                DeletedAt = entry.DeletedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
+                DeletedAtUtc = entry.DeletedAtUtc,
+                OriginalPath = entry.OriginalPath
+            })
+            .ToList();
+
+        IOrderedEnumerable<DeletedAppsRow> sorted = _settings.DeletedAppsSortBy switch
+        {
+            "Kind" => rows.OrderBy(r => r.Kind),
+            _ => rows.OrderBy(r => r.DeletedAtUtc)
+        };
+        var ordered = _settings.DeletedAppsSortDescending ? sorted.Reverse().ToList() : sorted.ToList();
+
+        var signature = ComputeDeletedAppsSignature(ordered);
+        if (signature == _lastDeletedAppsSignature)
+            return;
+        _lastDeletedAppsSignature = signature;
+
+        UpdateDeletedAppsSortMenuChecks();
+
+        var selectedKeys = DeletedAppsListView.SelectedItems.Cast<DeletedAppsRow>()
+            .Select(r => $"{r.OriginalPath}|{r.DeletedAt}").ToHashSet();
+        var scrollOffset = GetVerticalOffset(DeletedAppsListView);
+
+        _deletedAppsFilterView = new ListCollectionView(ordered) { Filter = FilterDeletedAppsByName };
+        DeletedAppsListView.ItemsSource = _deletedAppsFilterView;
+
+        DeletedAppsListView.SelectedItems.Clear();
+        foreach (var row in ordered.Where(r => selectedKeys.Contains($"{r.OriginalPath}|{r.DeletedAt}")))
+            DeletedAppsListView.SelectedItems.Add(row);
+
+        SetVerticalOffset(DeletedAppsListView, scrollOffset);
+    }
+
+    private bool _appsFilterReady;
+    private string _appsCategoryFilter = "All";
+
+    private bool FilterByName(object item)
+    {
+        if (item is not AppMatchResult result)
+            return false;
+
+        if (_appsCategoryFilter == "Store" && !result.App.IsAppx)
+            return false;
+        if (_appsCategoryFilter == "Other" && result.App.IsAppx)
+            return false;
+
+        return string.IsNullOrWhiteSpace(SearchBox.Text) ||
                result.App.DisplayName.Contains(SearchBox.Text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void AppsCategorySegmented_Click(object sender, RoutedEventArgs e)
+    {
+        if (_appsFilterReady && sender is System.Windows.Controls.RadioButton button)
+            SetAppsCategoryFilter((string)button.Tag);
+    }
+
+    private void AppsCategoryComboBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (!_appsFilterReady || AppsCategoryComboBox.SelectedItem is not System.Windows.Controls.ComboBoxItem item)
+            return;
+
+        SetAppsCategoryFilter((string)item.Tag);
+    }
+
+    /// Keeps the segmented buttons and the dropdown in sync even though
+    /// only one of them is ever visible at a time — resizing the window
+    /// can swap which one shows, and it should reflect whatever was last
+    /// picked rather than silently resetting to "All".
+    private void SetAppsCategoryFilter(string tag)
+    {
+        if (_appsCategoryFilter == tag)
+            return;
+
+        _appsCategoryFilter = tag;
+
+        AppsCategoryAllButton.IsChecked = tag == "All";
+        AppsCategoryStoreButton.IsChecked = tag == "Store";
+        AppsCategoryOtherButton.IsChecked = tag == "Other";
+
+        AppsCategoryComboBox.SelectedItem = tag switch
+        {
+            "Store" => AppsCategoryStoreItem,
+            "Other" => AppsCategoryOtherItem,
+            _ => AppsCategoryAllItem
+        };
+
+        _resultsView.Refresh();
+    }
+
+    /// Shows the 3 options side by side when there's room for them, and
+    /// falls back to the dropdown when there isn't — e.g. a narrower
+    /// window, or longer button labels after a language switch.
+    private void UpdateAppsCategoryLayout()
+    {
+        AppsCategorySegmentedPanel.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+        var fits = AppsCategorySegmentedPanel.DesiredSize.Width <= AppsCategoryHost.ActualWidth;
+
+        AppsCategorySegmentedPanel.Visibility = fits ? Visibility.Visible : Visibility.Collapsed;
+        AppsCategoryDropdownPanel.Visibility = fits ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void AppsCategoryHost_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        UpdateAppsCategoryLayout();
     }
 
     private void SearchBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
@@ -752,6 +1057,7 @@ public partial class MainWindow : Window
         _resultsView.Refresh();
         _recycleBinListFilterView?.Refresh();
         _recycleBinIconsFilterView?.Refresh();
+        _deletedAppsFilterView?.Refresh();
     }
 
     /// Escape clears the search box no matter what has focus, so the quick
@@ -777,20 +1083,20 @@ public partial class MainWindow : Window
             return;
 
         var paths = (string[])e.Data.GetData(DataFormats.FileDrop);
-        foreach (var dropped in paths)
-            ResolveAndUninstall(dropped);
+        ResolveAndUninstall(paths);
     }
 
-    private void ResolveAndUninstall(string dropped)
+    private enum DropClassification { NonProgram, Matched, Unmatched, ShortcutError, Ignore }
+
+    private sealed record DropItem(string Dropped, DropClassification Classification, AppMatchResult? Row, string? DisplayTargetPath, string? ErrorMessage);
+
+    private DropItem ClassifyDrop(string dropped)
     {
         // Only .exe/.lnk drops are treated as "this looks like a program" —
         // everything else (documents, random files, folders, ...) is just
         // deleted straight to the Recycle Bin, no registry lookup involved.
         if (!LooksLikeProgram(dropped))
-        {
-            DeleteDroppedFile(dropped);
-            return;
-        }
+            return new DropItem(dropped, DropClassification.NonProgram, null, null, null);
 
         var targetPath = dropped;
         if (dropped.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
@@ -801,74 +1107,164 @@ public partial class MainWindow : Window
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, AppLocalization.T($"Kon snelkoppeling niet lezen:\n{ex.Message}", $"Could not read shortcut:\n{ex.Message}"),
-                    "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
-                return;
+                return new DropItem(dropped, DropClassification.ShortcutError, null, null, ex.Message);
             }
         }
 
         var match = new PathAppMatcher().FindBestMatch(targetPath, _apps);
         if (match is null)
-        {
-            var delete = MessageBox.Show(this,
-                AppLocalization.T(
-                    $"Dit lijkt een programma, maar er is geen passende registry-installatie voor gevonden:\n{targetPath}\n\nAutomatisch uninstallen is hiervoor niet mogelijk.\n\nWil je het bestand alsnog verwijderen (naar de Prullenbak)?",
-                    $"This looks like a program, but no matching registry installation was found for it:\n{targetPath}\n\nAutomatic uninstall is not possible for this.\n\nDo you want to delete the file anyway (to the Recycle Bin)?"),
-                "Drop Uninstaller", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-
-            if (delete == MessageBoxResult.Yes)
-            {
-                try
-                {
-                    FileRecycler.RecycleToBin(dropped);
-                    DeletionHistory.Record(Path.GetFileName(dropped.TrimEnd('\\')), DeletionKind.File);
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(this,
-                        AppLocalization.T($"Kon bestand niet verwijderen:\n{ex.Message}", $"Could not delete file:\n{ex.Message}"),
-                        "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
-                }
-            }
-
-            return;
-        }
+            return new DropItem(dropped, DropClassification.Unmatched, null, targetPath, null);
 
         var row = _results.FirstOrDefault(r => r.App.RegistryKeyPath == match.App.RegistryKeyPath);
-        if (row is null)
-            return;
-
-        SearchBox.Text = string.Empty;
-        AppsListView.SelectedItem = row;
-        AppsListView.ScrollIntoView(row);
-
-        TryUninstall(row);
+        return row is null
+            ? new DropItem(dropped, DropClassification.Ignore, null, null, null)
+            : new DropItem(dropped, DropClassification.Matched, row, targetPath, null);
     }
 
-    private void DeleteDroppedFile(string path)
+    /// Single entry point for both a quick drop-onto-icon (one file, arg)
+    /// and a multi-file drop onto the window. Dropped files are classified
+    /// first and then handled bucket by bucket, so N files that land in the
+    /// same bucket (e.g. "no registry match for any of these") produce ONE
+    /// combined confirmation instead of N identical dialogs stacked on top
+    /// of each other requiring N separate clicks.
+    private void ResolveAndUninstall(IReadOnlyList<string> dropped)
     {
-        var name = Path.GetFileName(path.TrimEnd('\\'));
+        var nonProgramFiles = new List<string>();
+        var unmatchedFiles = new List<string>();
+        var unmatchedDisplayPaths = new List<string>();
+        var matchedRows = new List<AppMatchResult>();
+        var shortcutErrors = new List<string>();
+
+        foreach (var path in dropped)
+        {
+            var item = ClassifyDrop(path);
+            switch (item.Classification)
+            {
+                case DropClassification.NonProgram:
+                    nonProgramFiles.Add(path);
+                    break;
+                case DropClassification.Unmatched:
+                    unmatchedFiles.Add(path);
+                    unmatchedDisplayPaths.Add(item.DisplayTargetPath ?? path);
+                    break;
+                case DropClassification.Matched:
+                    matchedRows.Add(item.Row!);
+                    break;
+                case DropClassification.ShortcutError:
+                    shortcutErrors.Add($"{path}: {item.ErrorMessage}");
+                    break;
+                case DropClassification.Ignore:
+                    break;
+            }
+        }
+
+        if (shortcutErrors.Count > 0)
+        {
+            var text = string.Join("\n", shortcutErrors);
+            MessageBox.Show(this, AppLocalization.T($"Kon {shortcutErrors.Count} snelkoppeling(en) niet lezen:\n{text}", $"Could not read {shortcutErrors.Count} shortcut(s):\n{text}"),
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+
+        if (nonProgramFiles.Count > 0)
+            DeleteDroppedFiles(nonProgramFiles);
+
+        if (unmatchedFiles.Count > 0)
+            DeleteUnmatchedFiles(unmatchedFiles, unmatchedDisplayPaths);
+
+        if (matchedRows.Count > 0)
+        {
+            SearchBox.Text = string.Empty;
+            AppsListView.SelectedItems.Clear();
+            foreach (var row in matchedRows)
+                AppsListView.SelectedItems.Add(row);
+            AppsListView.ScrollIntoView(matchedRows[0]);
+
+            // Each app still gets its own uninstall confirmation — unlike the
+            // buckets above, these aren't identical boilerplate, they differ
+            // per app (name, UninstallString, running-process warnings), so
+            // there's no single combined message that could replace them.
+            foreach (var row in matchedRows)
+                TryUninstall(row);
+        }
+    }
+
+    private void ResolveAndUninstall(string dropped) => ResolveAndUninstall(new[] { dropped });
+
+    private void DeleteUnmatchedFiles(List<string> droppedPaths, List<string> displayPaths)
+    {
+        var names = string.Join("\n", displayPaths);
+        var message = droppedPaths.Count == 1
+            ? AppLocalization.T(
+                $"Dit lijkt een programma, maar er is geen passende registry-installatie voor gevonden:\n{names}\n\nAutomatisch uninstallen is hiervoor niet mogelijk.\n\nWil je het bestand alsnog verwijderen (naar de Prullenbak)?",
+                $"This looks like a program, but no matching registry installation was found for it:\n{names}\n\nAutomatic uninstall is not possible for this.\n\nDo you want to delete the file anyway (to the Recycle Bin)?")
+            : AppLocalization.T(
+                $"Dit lijken {droppedPaths.Count} programma's, maar er is geen passende registry-installatie voor gevonden:\n\n{names}\n\nAutomatisch uninstallen is hiervoor niet mogelijk.\n\nWil je deze bestanden alsnog verwijderen (naar de Prullenbak)?",
+                $"These look like {droppedPaths.Count} programs, but no matching registry installation was found for them:\n\n{names}\n\nAutomatic uninstall is not possible for these.\n\nDo you want to delete these files anyway (to the Recycle Bin)?");
+
+        var delete = MessageBox.Show(this, message, "Drop Uninstaller", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (delete != MessageBoxResult.Yes)
+            return;
+
+        var errors = new List<string>();
+        foreach (var dropped in droppedPaths)
+        {
+            try
+            {
+                FileRecycler.RecycleToBin(dropped);
+                DeletionHistory.Record(Path.GetFileName(dropped.TrimEnd('\\')), DeletionKind.File, _settings, dropped);
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"{Path.GetFileName(dropped.TrimEnd('\\'))}: {ex.Message}");
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            var text = string.Join("\n", errors);
+            MessageBox.Show(this, AppLocalization.T($"Kon {errors.Count} bestand(en) niet verwijderen:\n{text}", $"Could not delete {errors.Count} file(s):\n{text}"),
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void DeleteDroppedFiles(List<string> paths)
+    {
+        var names = string.Join("\n", paths.Select(p => Path.GetFileName(p.TrimEnd('\\'))));
 
         if (!_settings.InstantDeleteNonPrograms)
         {
-            var confirmed = MessageBox.Show(this,
-                AppLocalization.T($"'{name}' naar de Prullenbak verplaatsen?", $"Move '{name}' to the Recycle Bin?"),
+            var message = paths.Count == 1
+                ? AppLocalization.T($"'{names}' naar de Prullenbak verplaatsen?", $"Move '{names}' to the Recycle Bin?")
+                : AppLocalization.T($"{paths.Count} bestanden naar de Prullenbak verplaatsen?\n\n{names}", $"Move {paths.Count} files to the Recycle Bin?\n\n{names}");
+
+            var confirmed = MessageBox.Show(this, message,
                 AppLocalization.T("Bevestig verwijderen", "Confirm delete"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
 
             if (confirmed != MessageBoxResult.Yes)
                 return;
         }
 
-        try
+        var errors = new List<string>();
+        foreach (var path in paths)
         {
-            FileRecycler.RecycleToBin(path);
-            DeletionHistory.Record(name, DeletionKind.File);
+            var name = Path.GetFileName(path.TrimEnd('\\'));
+            try
+            {
+                FileRecycler.RecycleToBin(path);
+                DeletionHistory.Record(name, DeletionKind.File, _settings, path);
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"{name}: {ex.Message}");
+            }
         }
-        catch (Exception ex)
-        {
-            MessageBox.Show(this, AppLocalization.T($"Kon '{name}' niet verwijderen:\n{ex.Message}", $"Could not delete '{name}':\n{ex.Message}"),
-                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
+
+        if (errors.Count == 0)
+            return;
+
+        var errorText = string.Join("\n", errors);
+        MessageBox.Show(this, AppLocalization.T($"Kon {errors.Count} bestand(en) niet verwijderen:\n{errorText}", $"Could not delete {errors.Count} file(s):\n{errorText}"),
+            "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
     }
 
     private void SettingsButton_Click(object sender, RoutedEventArgs e)
@@ -897,6 +1293,12 @@ public partial class MainWindow : Window
 
     private void TryUninstall(AppMatchResult selected)
     {
+        if (selected.App.IsAppx)
+        {
+            TryUninstallAppx(selected);
+            return;
+        }
+
         var uninstallString = selected.App.UninstallString ?? selected.App.QuietUninstallString;
         if (string.IsNullOrWhiteSpace(uninstallString))
         {
@@ -974,12 +1376,177 @@ public partial class MainWindow : Window
         try
         {
             new UninstallLauncher().Launch(uninstallString);
-            DeletionHistory.Record(selected.App.DisplayName, DeletionKind.Program);
+            DeletionHistory.Record(selected.App.DisplayName, DeletionKind.Program, _settings,
+                selected.App.InstallLocation ?? selected.Shortcut?.TargetPath ?? "");
         }
         catch (Exception ex)
         {
             MessageBox.Show(this, AppLocalization.T($"Kon uninstaller niet starten:\n{ex.Message}", $"Could not start uninstaller:\n{ex.Message}"),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    /// Store/UWP apps have no UninstallString to launch — they're removed
+    /// directly via Remove-AppxPackage instead (see AppxPackageScanner),
+    /// which runs synchronously, so the list is rescanned right after.
+    private async void TryUninstallAppx(AppMatchResult selected)
+    {
+        if (string.IsNullOrWhiteSpace(selected.App.AppxPackageFullName))
+            return;
+
+        if (!_settings.InstantUninstall)
+        {
+            var confirmed = MessageBox.Show(this,
+                AppLocalization.T($"'{selected.App.DisplayName}' (Microsoft Store-app) de-installeren?\n\nDit kan niet ongedaan gemaakt worden.",
+                    $"Uninstall '{selected.App.DisplayName}' (Microsoft Store app)?\n\nThis cannot be undone."),
+                AppLocalization.T("Bevestig uninstall", "Confirm uninstall"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+
+            if (confirmed != MessageBoxResult.Yes)
+                return;
+        }
+
+        try
+        {
+            await Task.Run(() => AppxPackageScanner.Remove(selected.App.AppxPackageFullName));
+            DeletionHistory.Record(selected.App.DisplayName, DeletionKind.Program, _settings, selected.App.InstallLocation ?? "");
+            Rescan();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, AppLocalization.T($"Kon Store-app niet verwijderen:\n{ex.Message}", $"Could not remove Store app:\n{ex.Message}"),
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void AppsContextMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        var selected = AppsListView.SelectedItems.Cast<AppMatchResult>().ToList();
+        var hasSelection = selected.Count > 0;
+        var hasPath = selected.Count == 1 && !string.IsNullOrWhiteSpace(GetAppPath(selected[0]));
+
+        OpenAppMenuItem.IsEnabled = hasPath;
+        CopyAppAddressMenuItem.IsEnabled = hasPath;
+        OpenAppLocationMenuItem.IsEnabled = hasPath;
+        DeleteAppMenuItem.IsEnabled = hasSelection;
+    }
+
+    private static string GetAppPath(AppMatchResult result) =>
+        result.App.InstallLocation ?? result.Shortcut?.TargetPath ?? "";
+
+    private void OpenAppMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = AppsListView.SelectedItems.Cast<AppMatchResult>().FirstOrDefault();
+        if (selected is null)
+            return;
+
+        var path = selected.Shortcut?.TargetPath ?? selected.App.InstallLocation ?? "";
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(path)
+            {
+                WorkingDirectory = Path.GetDirectoryName(path) ?? "",
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, AppLocalization.T($"Kon niet openen:\n{ex.Message}", $"Could not open:\n{ex.Message}"),
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void CopyAppAddressMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = AppsListView.SelectedItems.Cast<AppMatchResult>().FirstOrDefault();
+        if (selected is null)
+            return;
+
+        var path = GetAppPath(selected);
+        if (!string.IsNullOrWhiteSpace(path))
+            Clipboard.SetText(path);
+    }
+
+    private void OpenAppLocationMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = AppsListView.SelectedItems.Cast<AppMatchResult>().FirstOrDefault();
+        if (selected is null)
+            return;
+
+        var path = GetAppPath(selected);
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+
+        OpenInExplorer(path);
+    }
+
+    private void DeleteAppMenuItem_Click(object sender, RoutedEventArgs e) => UninstallButton_Click(sender, e);
+
+    /// Opens Explorer selecting the given file/folder if it still exists,
+    /// otherwise walks up to the nearest existing ancestor folder and opens
+    /// that instead — used for "Open locatie"/"Open oud adres" where the
+    /// original item itself may already be gone.
+    private void OpenInExplorer(string path)
+    {
+        try
+        {
+            if (File.Exists(path) || Directory.Exists(path))
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+                return;
+            }
+
+            var dir = Path.GetDirectoryName(path);
+            while (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                dir = Path.GetDirectoryName(dir);
+
+            if (string.IsNullOrEmpty(dir))
+            {
+                MessageBox.Show(this, AppLocalization.T("Geen van de mappen in dit adres bestaat nog.", "None of the folders in this address still exist."),
+                    "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, AppLocalization.T($"Kon locatie niet openen:\n{ex.Message}", $"Could not open location:\n{ex.Message}"),
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void DeletedAppsContextMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        var selected = DeletedAppsListView.SelectedItems.Cast<DeletedAppsRow>().FirstOrDefault();
+        var hasSelection = selected is not null;
+        var hasPath = selected is not null && !string.IsNullOrWhiteSpace(selected.OriginalPath);
+
+        CopyDeletedNameMenuItem.IsEnabled = hasSelection;
+        CopyDeletedOldPathMenuItem.IsEnabled = hasPath;
+        OpenDeletedOldPathMenuItem.IsEnabled = hasPath;
+    }
+
+    private void CopyDeletedNameMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = DeletedAppsListView.SelectedItems.Cast<DeletedAppsRow>().FirstOrDefault();
+        if (selected is not null)
+            Clipboard.SetText(selected.Name);
+    }
+
+    private void CopyDeletedOldPathMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = DeletedAppsListView.SelectedItems.Cast<DeletedAppsRow>().FirstOrDefault();
+        if (selected is not null && !string.IsNullOrWhiteSpace(selected.OriginalPath))
+            Clipboard.SetText(selected.OriginalPath);
+    }
+
+    private void OpenDeletedOldPathMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = DeletedAppsListView.SelectedItems.Cast<DeletedAppsRow>().FirstOrDefault();
+        if (selected is not null && !string.IsNullOrWhiteSpace(selected.OriginalPath))
+            OpenInExplorer(selected.OriginalPath);
     }
 }

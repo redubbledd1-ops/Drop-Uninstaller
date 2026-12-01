@@ -11,6 +11,8 @@ public sealed class RecycleBinItem
     /// a stable identifier for later restore/delete, unlike the
     /// Shell-formatted display columns above.
     public string Path { get; set; } = "";
+
+    public string IconGlyph => FileTypeIcon.GetGlyph(Name, Path);
 }
 
 /// Lists Recycle Bin contents via Shell.Application COM automation. Column
