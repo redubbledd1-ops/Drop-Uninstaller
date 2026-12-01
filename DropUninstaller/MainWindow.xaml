@@ -26,7 +26,8 @@
                        Foreground="Gray" FontSize="11" Margin="0,4,0,0"/>
         </StackPanel>
 
-        <ListView x:Name="AppsListView" Grid.Row="1" SelectionMode="Single">
+        <ListView x:Name="AppsListView" Grid.Row="1" SelectionMode="Extended"
+                  SelectionChanged="AppsListView_SelectionChanged">
             <ListView.View>
                 <GridView>
                     <GridViewColumn x:Name="IconColumn" Width="32">

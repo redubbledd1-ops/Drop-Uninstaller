@@ -35,12 +35,22 @@ public partial class MainWindow : Window
         _resultsView = CollectionViewSource.GetDefaultView(_results);
         _resultsView.Filter = FilterByName;
 
-        Rescan();
+        // A quick drop-onto-icon of a plain file (not a program) never needs
+        // the registry/Start Menu scan at all — skip it so a simple delete
+        // stays instant instead of paying for a full rescan first.
+        var needsAppList = arg is null || LooksLikeProgram(arg);
+        if (needsAppList)
+            Rescan();
 
-        // The app window often sits in the background while the external
-        // uninstaller runs; rescan whenever it regains focus so the list
-        // reflects a just-finished uninstall without needing a restart.
-        Activated += (_, _) => Rescan();
+        if (arg is null)
+        {
+            // The app window often sits in the background while the external
+            // uninstaller runs; rescan whenever it regains focus so the list
+            // reflects a just-finished uninstall without needing a restart.
+            // Only wired up when the window is actually being browsed — doing
+            // this for a one-shot quick action would just add latency to it.
+            Activated += (_, _) => Rescan();
+        }
 
         if (arg is "/emptyrecyclebin")
             Loaded += (_, _) => { EmptyRecycleBin(); Close(); };
@@ -49,6 +59,10 @@ public partial class MainWindow : Window
 
         SetupJumpList();
     }
+
+    private static bool LooksLikeProgram(string path) =>
+        path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+        path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase);
 
     private void ApplyLanguageTexts()
     {
@@ -70,7 +84,18 @@ public partial class MainWindow : Window
         SettingsButton.ToolTip = t("Instellingen", "Settings");
         DeletedAppsButton.Content = t("Verwijderd", "Deleted");
         RefreshButton.Content = t("Vernieuw lijst", "Refresh list");
-        UninstallButton.Content = t("Uninstall geselecteerde app", "Uninstall selected app");
+        UpdateUninstallButtonLabel();
+    }
+
+    private void AppsListView_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) =>
+        UpdateUninstallButtonLabel();
+
+    private void UpdateUninstallButtonLabel()
+    {
+        var plural = AppsListView.SelectedItems.Count > 1;
+        UninstallButton.Content = AppLocalization.T(
+            plural ? "Verwijder geselecteerde apps" : "Verwijder geselecteerde app",
+            plural ? "Uninstall selected apps" : "Uninstall selected app");
     }
 
     /// Adds a "Leeg Prullenbak" task to the app's taskbar/Start right-click
@@ -210,10 +235,7 @@ public partial class MainWindow : Window
         // Only .exe/.lnk drops are treated as "this looks like a program" —
         // everything else (documents, random files, folders, ...) is just
         // deleted straight to the Recycle Bin, no registry lookup involved.
-        var looksLikeProgram = dropped.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
-                                dropped.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase);
-
-        if (!looksLikeProgram)
+        if (!LooksLikeProgram(dropped))
         {
             DeleteDroppedFile(dropped);
             return;
@@ -309,14 +331,16 @@ public partial class MainWindow : Window
 
     private void UninstallButton_Click(object sender, RoutedEventArgs e)
     {
-        if (AppsListView.SelectedItem is not AppMatchResult selected)
+        var selected = AppsListView.SelectedItems.Cast<AppMatchResult>().ToList();
+        if (selected.Count == 0)
         {
             MessageBox.Show(this, AppLocalization.T("Selecteer eerst een app.", "Select an app first."), "Drop Uninstaller",
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
-        TryUninstall(selected);
+        foreach (var app in selected)
+            TryUninstall(app);
     }
 
     private void TryUninstall(AppMatchResult selected)
