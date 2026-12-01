@@ -185,12 +185,17 @@ public partial class MainWindow : Window
             RecycleBinListView.View = null;
             RecycleBinListView.ItemTemplate = (DataTemplate)FindResource("RecycleIconsTemplate");
             RecycleBinListView.ItemsPanel = (ItemsPanelTemplate)FindResource("RecycleIconsPanel");
+            // A WrapPanel inside a ScrollViewer only wraps if it isn't also
+            // allowed to scroll sideways — otherwise it lays every item out
+            // in one infinitely long row instead of filling the width first.
+            ScrollViewer.SetHorizontalScrollBarVisibility(RecycleBinListView, ScrollBarVisibility.Disabled);
         }
         else
         {
             RecycleBinListView.ItemTemplate = null;
             RecycleBinListView.ItemsPanel = (ItemsPanelTemplate)FindResource("RecycleDetailsPanel");
             RecycleBinListView.View = (GridView)FindResource("RecycleDetailsView");
+            ScrollViewer.SetHorizontalScrollBarVisibility(RecycleBinListView, ScrollBarVisibility.Auto);
         }
 
         ViewDetailsMenuItem.IsChecked = !icons;
@@ -221,13 +226,20 @@ public partial class MainWindow : Window
     {
         var dark = _settings.Theme == "dark";
 
-        ThemeColors.Apply(Resources, dark);
+        // Switches to .NET's built-in Fluent dark control templates, which is
+        // what actually makes TabItem headers, the Recycle Bin's right-click
+        // popup menu, and ListView selection/hover render dark — those pull
+        // their chrome from theme-specific resources that a SystemColors
+        // override never reached.
+        App.ApplyThemeMode(_settings.Theme);
 
         Background = dark ? System.Windows.Media.Brushes.Black : System.Windows.SystemColors.ControlBrush;
         Foreground = dark ? System.Windows.Media.Brushes.White : System.Windows.SystemColors.ControlTextBrush;
 
+        // On top of the Fluent dark palette (which defaults to a dark gray),
+        // push every opaque surface down to near-black as requested.
         var controlBg = dark
-            ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(18, 18, 18))
+            ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(14, 14, 14))
             : System.Windows.SystemColors.WindowBrush;
         var controlFg = dark ? System.Windows.Media.Brushes.White : System.Windows.SystemColors.ControlTextBrush;
 
@@ -239,10 +251,11 @@ public partial class MainWindow : Window
         RecycleBinListView.Foreground = controlFg;
         MainTabControl.Background = Background;
 
-        foreach (var button in new[]
+        foreach (var button in new ContentControl[]
                  {
                      OpenRecycleBinButton, EmptyRecycleBinButton, DeletedAppsButton,
-                     RefreshButton, UninstallButton, SettingsButton, RecycleBinRefreshButton
+                     RefreshButton, UninstallButton, SettingsButton, RecycleBinRefreshButton,
+                     AppsTab, RecycleBinTab
                  })
         {
             button.Background = controlBg;
