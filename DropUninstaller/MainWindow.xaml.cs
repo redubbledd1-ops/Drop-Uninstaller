@@ -1278,22 +1278,45 @@ public partial class MainWindow : Window
         if (update is null)
             return;
 
-        var openPage = MessageBox.Show(this,
+        var dark = _settings.Theme == "dark";
+        var confirmed = ConfirmDialog.Show(this,
             AppLocalization.T(
-                $"Er is een nieuwe versie beschikbaar: v{update.Version} (jij hebt v{UpdateChecker.CurrentVersion}).\n\nWil je de downloadpagina openen?",
-                $"A new version is available: v{update.Version} (you have v{UpdateChecker.CurrentVersion}).\n\nOpen the download page?"),
-            AppLocalization.T("Update beschikbaar", "Update available"), MessageBoxButton.YesNo, MessageBoxImage.Information);
+                $"Er is een nieuwe versie beschikbaar: v{update.Version} (jij hebt v{UpdateChecker.CurrentVersion}).\n\nNu downloaden en installeren?",
+                $"A new version is available: v{update.Version} (you have v{UpdateChecker.CurrentVersion}).\n\nDownload and install now?"),
+            AppLocalization.T("Update beschikbaar", "Update available"),
+            AppLocalization.T("Downloaden en installeren", "Download and install"),
+            AppLocalization.T("Niet nu", "Not now"), dark);
 
-        if (openPage != MessageBoxResult.Yes)
+        if (!confirmed)
             return;
+
+        if (string.IsNullOrWhiteSpace(update.InstallerUrl))
+        {
+            // No installer attached to this release — fall back to the
+            // release page so the user can grab it manually.
+            try
+            {
+                Process.Start(new ProcessStartInfo(update.ReleaseUrl) { UseShellExecute = true });
+            }
+            catch
+            {
+                // Best effort — opening the browser failed, nothing more to do.
+            }
+            return;
+        }
 
         try
         {
-            Process.Start(new ProcessStartInfo(update.DownloadUrl) { UseShellExecute = true });
+            await UpdateChecker.DownloadAndRunInstallerAsync(update);
+            // The installer closes and relaunches this app itself
+            // (CloseApplications/RestartApplications in the .iss) — exit
+            // cleanly now rather than racing it.
+            Application.Current.Shutdown();
         }
-        catch
+        catch (Exception ex)
         {
-            // Best effort — opening the browser failed, nothing more to do.
+            MessageBox.Show(this, AppLocalization.T($"Kon update niet downloaden:\n{ex.Message}", $"Could not download the update:\n{ex.Message}"),
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

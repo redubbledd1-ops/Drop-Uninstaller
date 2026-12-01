@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.IO;
 using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
@@ -13,8 +15,12 @@ namespace DropUninstaller.Services;
 public static class UpdateChecker
 {
     private const string LatestReleaseApiUrl = "https://api.github.com/repos/redubbledd1-ops/Drop-Uninstaller/releases/latest";
+    private const string ReleasesPageUrl = "https://github.com/redubbledd1-ops/Drop-Uninstaller/releases/latest";
 
-    public sealed record UpdateInfo(string Version, string DownloadUrl);
+    /// InstallerUrl/InstallerFileName are null when the release has no
+    /// attached .exe asset — the only case where accepting the update
+    /// falls back to just opening ReleaseUrl in a browser.
+    public sealed record UpdateInfo(string Version, string ReleaseUrl, string? InstallerUrl, string? InstallerFileName);
 
     public static string CurrentVersion =>
         Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
@@ -44,7 +50,24 @@ public static class UpdateChecker
                 return null;
 
             var htmlUrl = doc.RootElement.TryGetProperty("html_url", out var urlProp) ? urlProp.GetString() : null;
-            return new UpdateInfo(latestVersion, htmlUrl ?? "https://github.com/redubbledd1-ops/Drop-Uninstaller/releases/latest");
+
+            string? installerUrl = null;
+            string? installerFileName = null;
+            if (doc.RootElement.TryGetProperty("assets", out var assetsProp) && assetsProp.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var asset in assetsProp.EnumerateArray())
+                {
+                    var name = asset.TryGetProperty("name", out var nameProp) ? nameProp.GetString() : null;
+                    if (name is null || !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    installerUrl = asset.TryGetProperty("browser_download_url", out var urlProp2) ? urlProp2.GetString() : null;
+                    installerFileName = name;
+                    break;
+                }
+            }
+
+            return new UpdateInfo(latestVersion, htmlUrl ?? ReleasesPageUrl, installerUrl, installerFileName);
         }
         catch
         {
@@ -52,5 +75,30 @@ public static class UpdateChecker
             // skip the check rather than bothering the user about it.
             return null;
         }
+    }
+
+    /// Downloads the release's installer to %TEMP% and launches it. The
+    /// installer itself (CloseApplications=yes in DropUninstaller.iss)
+    /// closes the running app and relaunches it once the update is done —
+    /// the caller just needs to shut this instance down right after.
+    public static async Task DownloadAndRunInstallerAsync(UpdateInfo update)
+    {
+        if (string.IsNullOrWhiteSpace(update.InstallerUrl))
+            throw new InvalidOperationException("Geen installer gevonden bij deze release.");
+
+        using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("DropUninstaller");
+
+        var fileName = string.IsNullOrWhiteSpace(update.InstallerFileName) ? "DropUninstaller-Setup.exe" : update.InstallerFileName;
+        var installerPath = Path.Combine(Path.GetTempPath(), fileName);
+
+        using (var response = await client.GetAsync(update.InstallerUrl))
+        {
+            response.EnsureSuccessStatusCode();
+            await using var fileStream = File.Create(installerPath);
+            await response.Content.CopyToAsync(fileStream);
+        }
+
+        Process.Start(new ProcessStartInfo(installerPath) { UseShellExecute = true });
     }
 }
