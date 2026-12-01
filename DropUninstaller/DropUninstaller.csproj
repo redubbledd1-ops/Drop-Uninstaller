@@ -8,6 +8,16 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <!-- Single-file publish re-extracts the whole bundle to %TEMP% on every
+         launch, which is the main source of the "takes a second too long to
+         start" complaint for a quick drop-onto-icon action. Plain
+         self-contained + ReadyToRun starts straight from disk and skips
+         most JIT warm-up instead. -->
+    <PublishSingleFile>false</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>

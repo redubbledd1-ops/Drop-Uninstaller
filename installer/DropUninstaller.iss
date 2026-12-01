@@ -4,10 +4,10 @@
 ; ..\DropUninstaller\bin\Release\publish-v5\DropUninstaller.exe
 
 #define MyAppName "Drop Uninstaller"
-#define MyAppVersion "1.4.0"
+#define MyAppVersion "1.6.0"
 #define MyAppPublisher "redubbledd1-ops"
 #define MyAppExeName "DropUninstaller.exe"
-#define MyPublishDir "..\DropUninstaller\bin\Release\publish-v14"
+#define MyPublishDir "..\DropUninstaller\bin\Release\publish-v16"
 #define MyIconFile "..\DropUninstaller\Assets\app.ico"
 
 [Setup]
@@ -38,7 +38,7 @@ Name: "startmenuicon"; Description: "Snelkoppeling maken in Startmenu"; GroupDes
 Name: "taskbaricon"; Description: "Vastmaken aan taakbalk"; GroupDescription: "{cm:AdditionalIcons}"; Flags: dontinheritcheck
 
 [Files]
-Source: "{#MyPublishDir}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: startmenuicon

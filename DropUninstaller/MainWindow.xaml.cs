@@ -1,7 +1,9 @@
 ﻿using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Media;
 using DropUninstaller.Models;
 using DropUninstaller.Services;
 
@@ -20,6 +22,7 @@ public partial class MainWindow : Window
 
         InitializeComponent();
         ApplyLanguageTexts();
+        ApplyTheme();
 
         // Dragging a file onto the .exe/shortcut ICON (desktop, taskbar, "Open with")
         // launches a new process with that path as argv[1] — no window Drop event fires
@@ -56,6 +59,12 @@ public partial class MainWindow : Window
             Loaded += (_, _) => { EmptyRecycleBin(); Close(); };
         else if (arg is not null)
             Loaded += (_, _) => { ResolveAndUninstall(arg); Close(); };
+        else
+        {
+            MainTabControl.SelectedItem = _settings.StartPage == "recyclebin" ? RecycleBinTab : AppsTab;
+            if (_settings.StartPage == "recyclebin")
+                RefreshRecycleBinList();
+        }
 
         SetupJumpList();
     }
@@ -79,23 +88,117 @@ public partial class MainWindow : Window
         ShortcutColumn.Header = t("Snelkoppeling-doel", "Shortcut target");
         ReasonColumn.Header = t("Reden", "Reason");
 
-        OpenRecycleBinButton.Content = t("Prullenbak openen", "Open Recycle Bin");
-        EmptyRecycleBinButton.Content = t("Prullenbak legen", "Empty Recycle Bin");
-        SettingsButton.ToolTip = t("Instellingen", "Settings");
-        DeletedAppsButton.Content = t("Verwijderd", "Deleted");
-        RefreshButton.Content = t("Vernieuw lijst", "Refresh list");
+        AppsTab.Header = t("Programma's", "Programs");
+        RecycleBinTab.Header = t("Prullenbak", "Recycle Bin");
+        RecycleNameColumn.Header = t("Naam", "Name");
+        RecycleLocationColumn.Header = t("Oorspronkelijke locatie", "Original location");
+        RecycleDeletedAtColumn.Header = t("Verwijderd op", "Deleted at");
+        RecycleSizeColumn.Header = t("Grootte", "Size");
+        RecycleBinRefreshButtonText.Text = t("Vernieuw", "Refresh");
+
+        OpenRecycleBinButtonText.Text = t("Prullenbak openen", "Open Recycle Bin");
+        EmptyRecycleBinButtonText.Text = t("Prullenbak legen", "Empty Recycle Bin");
+        SettingsButtonText.Text = t("Instellingen", "Settings");
+        DeletedAppsButtonText.Text = t("Verwijderd", "Deleted");
+        RefreshButtonText.Text = t("Vernieuw lijst", "Refresh list");
+
+        OpenRecycleBinButton.ToolTip = OpenRecycleBinButtonText.Text;
+        EmptyRecycleBinButton.ToolTip = EmptyRecycleBinButtonText.Text;
+        SettingsButton.ToolTip = SettingsButtonText.Text;
+        DeletedAppsButton.ToolTip = DeletedAppsButtonText.Text;
+        RefreshButton.ToolTip = RefreshButtonText.Text;
+        RecycleBinRefreshButton.ToolTip = RecycleBinRefreshButtonText.Text;
+
         UpdateUninstallButtonLabel();
+        UpdateToolbarTextVisibility();
     }
 
-    private void AppsListView_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) =>
+    private void AppsListView_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
         UpdateUninstallButtonLabel();
+
+    private void MainTabControl_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (RecycleBinTab is not null && ReferenceEquals(MainTabControl.SelectedItem, RecycleBinTab))
+            RefreshRecycleBinList();
+    }
+
+    private void RecycleBinRefreshButton_Click(object sender, RoutedEventArgs e) => RefreshRecycleBinList();
+
+    private void RefreshRecycleBinList()
+    {
+        try
+        {
+            RecycleBinListView.ItemsSource = RecycleBinContents.List();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, AppLocalization.T($"Kon Prullenbak-inhoud niet lezen:\n{ex.Message}", $"Could not read Recycle Bin contents:\n{ex.Message}"),
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    /// Applies "full black" dark mode directly on the controls that have
+    /// their own opaque default backgrounds (Window chrome's own Foreground
+    /// cascades to plain TextBlocks, but TextBox/ListView/Button templates
+    /// don't inherit it automatically).
+    private void ApplyTheme()
+    {
+        var dark = _settings.Theme == "dark";
+
+        Background = dark ? System.Windows.Media.Brushes.Black : System.Windows.SystemColors.ControlBrush;
+        Foreground = dark ? System.Windows.Media.Brushes.White : System.Windows.SystemColors.ControlTextBrush;
+
+        var controlBg = dark
+            ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(18, 18, 18))
+            : System.Windows.SystemColors.WindowBrush;
+        var controlFg = dark ? System.Windows.Media.Brushes.White : System.Windows.SystemColors.ControlTextBrush;
+
+        SearchBox.Background = controlBg;
+        SearchBox.Foreground = controlFg;
+        AppsListView.Background = controlBg;
+        AppsListView.Foreground = controlFg;
+        RecycleBinListView.Background = controlBg;
+        RecycleBinListView.Foreground = controlFg;
+        MainTabControl.Background = Background;
+
+        foreach (var button in new[]
+                 {
+                     OpenRecycleBinButton, EmptyRecycleBinButton, DeletedAppsButton,
+                     RefreshButton, UninstallButton, SettingsButton, RecycleBinRefreshButton
+                 })
+        {
+            button.Background = controlBg;
+            button.Foreground = controlFg;
+        }
+    }
+
+    private void Window_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateToolbarTextVisibility();
+
+    /// At narrow window widths, collapse every toolbar button's label down
+    /// to icon-only (tooltip still carries the full name) so the bar doesn't
+    /// overflow or wrap.
+    private void UpdateToolbarTextVisibility()
+    {
+        var compact = ActualWidth < 700;
+        var visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+
+        foreach (var text in new[]
+                 {
+                     OpenRecycleBinButtonText, EmptyRecycleBinButtonText, DeletedAppsButtonText,
+                     RefreshButtonText, UninstallButtonText, SettingsButtonText
+                 })
+        {
+            text.Visibility = visibility;
+        }
+    }
 
     private void UpdateUninstallButtonLabel()
     {
         var plural = AppsListView.SelectedItems.Count > 1;
-        UninstallButton.Content = AppLocalization.T(
+        UninstallButtonText.Text = AppLocalization.T(
             plural ? "Verwijder geselecteerde apps" : "Verwijder geselecteerde app",
             plural ? "Uninstall selected apps" : "Uninstall selected app");
+        UninstallButton.ToolTip = UninstallButtonText.Text;
     }
 
     /// Adds a "Leeg Prullenbak" task to the app's taskbar/Start right-click
@@ -170,6 +273,7 @@ public partial class MainWindow : Window
         try
         {
             new RecycleBinService().Empty();
+            RefreshRecycleBinList();
             MessageBox.Show(this, AppLocalization.T("Prullenbak geleegd.", "Recycle Bin emptied."), "Drop Uninstaller",
                 MessageBoxButton.OK, MessageBoxImage.Information);
         }
@@ -326,6 +430,7 @@ public partial class MainWindow : Window
 
         AppLocalization.Apply(_settings.Language);
         ApplyLanguageTexts();
+        ApplyTheme();
         Rescan();
     }
 

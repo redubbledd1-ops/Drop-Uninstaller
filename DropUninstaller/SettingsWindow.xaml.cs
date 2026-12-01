@@ -16,6 +16,7 @@ public partial class SettingsWindow : Window
         _settings = settings;
 
         ApplyLanguageTexts();
+        ApplyTheme();
 
         InstantDeleteCheckBox.IsChecked = _settings.InstantDeleteNonPrograms;
         InstantUninstallCheckBox.IsChecked = _settings.InstantUninstall;
@@ -28,6 +29,9 @@ public partial class SettingsWindow : Window
 
         SelectRetention(FileRetentionComboBox, _settings.FileHistoryRetentionDays);
         SelectRetention(ProgramRetentionComboBox, _settings.ProgramHistoryRetentionDays);
+
+        ThemeComboBox.SelectedItem = _settings.Theme == "dark" ? ThemeDarkItem : ThemeLightItem;
+        StartPageComboBox.SelectedItem = _settings.StartPage == "recyclebin" ? StartPageRecycleBinItem : StartPageAppsItem;
 
         _loaded = true;
     }
@@ -64,6 +68,14 @@ public partial class SettingsWindow : Window
 
         FileRetentionLabel.Text = t("Bestanden-geschiedenis bewaren (dagen)", "Keep file history for (days)");
         ProgramRetentionLabel.Text = t("Programma's-geschiedenis bewaren (dagen)", "Keep program history for (days)");
+
+        ThemeLabel.Text = t("Thema", "Theme");
+        ThemeLightItem.Content = t("Licht", "Light");
+        ThemeDarkItem.Content = t("Donker", "Dark");
+
+        StartPageLabel.Text = t("Startpagina", "Start page");
+        StartPageAppsItem.Content = t("Programma-selectie", "Program selection");
+        StartPageRecycleBinItem.Content = t("Prullenbak", "Recycle Bin");
 
         CloseButton.Content = t("Sluiten", "Close");
     }
@@ -107,6 +119,32 @@ public partial class SettingsWindow : Window
             return;
 
         _settings.ProgramHistoryRetentionDays = int.Parse((string)item.Tag);
+        _settings.Save();
+    }
+
+    private void ApplyTheme()
+    {
+        var dark = _settings.Theme == "dark";
+        Background = dark ? System.Windows.Media.Brushes.Black : System.Windows.SystemColors.ControlBrush;
+        Foreground = dark ? System.Windows.Media.Brushes.White : System.Windows.SystemColors.ControlTextBrush;
+    }
+
+    private void ThemeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_loaded || ThemeComboBox.SelectedItem is not ComboBoxItem item)
+            return;
+
+        _settings.Theme = (string)item.Tag;
+        _settings.Save();
+        ApplyTheme();
+    }
+
+    private void StartPageComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_loaded || StartPageComboBox.SelectedItem is not ComboBoxItem item)
+            return;
+
+        _settings.StartPage = (string)item.Tag;
         _settings.Save();
     }
 

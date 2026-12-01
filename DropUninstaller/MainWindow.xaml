@@ -8,6 +8,7 @@
         mc:Ignorable="d"
         Title="Drop Uninstaller" Height="450" Width="800"
         Icon="Assets/app.ico"
+        SizeChanged="Window_SizeChanged"
         AllowDrop="True" DragOver="DropZone_DragOver" Drop="DropZone_Drop">
     <Window.Resources>
         <conv:AppIconConverter x:Key="AppIconConverter"/>
@@ -26,38 +27,96 @@
                        Foreground="Gray" FontSize="11" Margin="0,4,0,0"/>
         </StackPanel>
 
-        <ListView x:Name="AppsListView" Grid.Row="1" SelectionMode="Extended"
-                  SelectionChanged="AppsListView_SelectionChanged">
-            <ListView.View>
-                <GridView>
-                    <GridViewColumn x:Name="IconColumn" Width="32">
-                        <GridViewColumn.CellTemplate>
-                            <DataTemplate>
-                                <Image Width="20" Height="20"
-                                       Source="{Binding Converter={StaticResource AppIconConverter}}"/>
-                            </DataTemplate>
-                        </GridViewColumn.CellTemplate>
-                    </GridViewColumn>
-                    <GridViewColumn x:Name="NameColumn" DisplayMemberBinding="{Binding App.DisplayName}" Width="240"/>
-                    <GridViewColumn x:Name="StatusColumn" DisplayMemberBinding="{Binding Status}" Width="90"/>
-                    <GridViewColumn x:Name="InstallLocationColumn" DisplayMemberBinding="{Binding App.InstallLocation}" Width="260"/>
-                    <GridViewColumn x:Name="ShortcutColumn" DisplayMemberBinding="{Binding Shortcut.TargetPath}" Width="260"/>
-                    <GridViewColumn x:Name="ReasonColumn" DisplayMemberBinding="{Binding Reason}" Width="300"/>
-                </GridView>
-            </ListView.View>
-        </ListView>
+        <TabControl x:Name="MainTabControl" Grid.Row="1" SelectionChanged="MainTabControl_SelectionChanged">
+            <TabItem x:Name="AppsTab">
+                <ListView x:Name="AppsListView" SelectionMode="Extended"
+                          SelectionChanged="AppsListView_SelectionChanged">
+                    <ListView.View>
+                        <GridView>
+                            <GridViewColumn x:Name="IconColumn" Width="32">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Image Width="20" Height="20"
+                                               Source="{Binding Converter={StaticResource AppIconConverter}}"/>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn x:Name="NameColumn" DisplayMemberBinding="{Binding App.DisplayName}" Width="240"/>
+                            <GridViewColumn x:Name="StatusColumn" DisplayMemberBinding="{Binding Status}" Width="90"/>
+                            <GridViewColumn x:Name="InstallLocationColumn" DisplayMemberBinding="{Binding App.InstallLocation}" Width="260"/>
+                            <GridViewColumn x:Name="ShortcutColumn" DisplayMemberBinding="{Binding Shortcut.TargetPath}" Width="260"/>
+                            <GridViewColumn x:Name="ReasonColumn" DisplayMemberBinding="{Binding Reason}" Width="300"/>
+                        </GridView>
+                    </ListView.View>
+                </ListView>
+            </TabItem>
+            <TabItem x:Name="RecycleBinTab">
+                <Grid Margin="0,8,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <ListView x:Name="RecycleBinListView" Grid.Row="0">
+                        <ListView.View>
+                            <GridView>
+                                <GridViewColumn x:Name="RecycleNameColumn" DisplayMemberBinding="{Binding Name}" Width="260"/>
+                                <GridViewColumn x:Name="RecycleLocationColumn" DisplayMemberBinding="{Binding OriginalLocation}" Width="280"/>
+                                <GridViewColumn x:Name="RecycleDeletedAtColumn" DisplayMemberBinding="{Binding DeletedAt}" Width="170"/>
+                                <GridViewColumn x:Name="RecycleSizeColumn" DisplayMemberBinding="{Binding Size}" Width="100"/>
+                            </GridView>
+                        </ListView.View>
+                    </ListView>
+                    <Button x:Name="RecycleBinRefreshButton" Grid.Row="1" HorizontalAlignment="Left"
+                            Padding="8,6" Margin="0,8,0,0" Click="RecycleBinRefreshButton_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="RecycleBinRefreshButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </TabItem>
+        </TabControl>
 
         <DockPanel Grid.Row="2" Margin="0,8,0,0">
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
-                <Button x:Name="OpenRecycleBinButton" Padding="12,6" Margin="0,0,8,0" Click="OpenRecycleBinButton_Click"/>
-                <Button x:Name="EmptyRecycleBinButton" Padding="12,6" Margin="0,0,8,0" Click="EmptyRecycleBinButton_Click"/>
-                <Button x:Name="SettingsButton" Content="&#9881;" FontSize="16" Width="32" Height="32" Padding="0"
-                        Click="SettingsButton_Click"/>
+                <Button x:Name="OpenRecycleBinButton" Padding="8,6" Margin="0,0,6,0" Click="OpenRecycleBinButton_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE838;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="OpenRecycleBinButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="EmptyRecycleBinButton" Padding="8,6" Margin="0,0,6,0" Click="EmptyRecycleBinButton_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="EmptyRecycleBinButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button x:Name="DeletedAppsButton" Padding="12,6" Margin="0,0,8,0" Click="DeletedAppsButton_Click"/>
-                <Button x:Name="RefreshButton" Padding="12,6" Margin="0,0,8,0" Click="RefreshButton_Click"/>
-                <Button x:Name="UninstallButton" Padding="12,6" Click="UninstallButton_Click"/>
+                <Button x:Name="DeletedAppsButton" Padding="8,6" Margin="0,0,6,0" Click="DeletedAppsButton_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE81C;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="DeletedAppsButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="RefreshButton" Padding="8,6" Margin="0,0,6,0" Click="RefreshButton_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="RefreshButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="UninstallButton" Padding="8,6" Margin="0,0,6,0" Click="UninstallButton_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="UninstallButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="SettingsButton" Padding="8,6" Click="SettingsButton_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="SettingsButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
             </StackPanel>
         </DockPanel>
     </Grid>

@@ -18,6 +18,12 @@ public sealed class AppSettings
     public int FileHistoryRetentionDays { get; set; } = 30;
     public int ProgramHistoryRetentionDays { get; set; } = 30;
 
+    /// "apps" or "recyclebin" — which tab is selected when the app opens.
+    public string StartPage { get; set; } = "apps";
+
+    /// "light" or "dark".
+    public string Theme { get; set; } = "light";
+
     public static AppSettings Load()
     {
         try
