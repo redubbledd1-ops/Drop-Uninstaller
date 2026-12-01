@@ -197,6 +197,16 @@ public partial class SettingsWindow : Window
         foreach (var checkBox in new ContentControl[] { InstantDeleteCheckBox, InstantUninstallCheckBox, ContextMenuUninstallCheckBox })
             checkBox.Foreground = controlFg;
 
+        // Button's keyboard-focus/pressed chrome and ScrollBar's track/thumb
+        // are both baked-in Fluent visual states (the focus state in
+        // particular draws the system accent blue), same as elsewhere in
+        // the app — both need a real template swap, not a color override.
+        CloseButton.Style = dark ? (Style)FindResource("DarkButtonStyle") : null;
+        if (dark)
+            RootScrollViewer.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = FindResource("DarkScrollBarStyle");
+        else
+            RootScrollViewer.Resources.Remove(typeof(System.Windows.Controls.Primitives.ScrollBar));
+
         var darkComboStyle = dark ? (Style)FindResource("DarkComboBoxStyle") : null;
         foreach (var comboBox in new[] { LanguageComboBox, FileRetentionComboBox, ProgramRetentionComboBox, ThemeComboBox, StartPageComboBox, AutoRefreshComboBox })
         {

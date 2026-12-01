@@ -55,7 +55,24 @@
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
                             </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="#6E6E6E"/>
+                            </Trigger>
                         </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- The default Separator template draws a light/white 3D-etched
+             line that ignores a SystemColors override, and its default
+             margin is uneven against the MenuItems around it — give it a
+             flat dark line with the same margin on both sides. -->
+        <Style x:Key="DarkMenuSeparatorStyle" TargetType="Separator">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Separator">
+                        <Border Height="1" Background="#3A3A3A" Margin="4,6"/>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>

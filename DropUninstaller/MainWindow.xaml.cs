@@ -340,6 +340,12 @@ public partial class MainWindow : Window
         // never deselects anything that is still in the Recycle Bin.
         var selectedPaths = GetSelectedRecycleBinPaths();
 
+        // A new ItemsSource also resets each list's own ScrollViewer to the
+        // top — remember the scroll offset and restore it, so auto-refresh
+        // doesn't jump the view back up while scrolled down.
+        var listScrollOffset = GetVerticalOffset(RecycleBinListView);
+        var iconsScrollOffset = GetVerticalOffset(RecycleBinIconsView);
+
         // Two independent views over the same list — sharing one ICollectionView
         // between two Selector controls couples their selection/current-item
         // state in surprising ways, which is why plain click-select in the icon
@@ -350,6 +356,39 @@ public partial class MainWindow : Window
         RecycleBinIconsView.ItemsSource = _recycleBinIconsFilterView;
 
         SelectRecycleBinPaths(selectedPaths);
+
+        SetVerticalOffset(RecycleBinListView, listScrollOffset);
+        SetVerticalOffset(RecycleBinIconsView, iconsScrollOffset);
+    }
+
+    /// Finds the ScrollViewer baked into a ListBox/ListView's own control
+    /// template, so its scroll position can be read back and restored across
+    /// a rebind (rebinding ItemsSource otherwise resets it to the top).
+    private static ScrollViewer? FindScrollViewer(DependencyObject root)
+    {
+        if (root is ScrollViewer sv)
+            return sv;
+
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var found = FindScrollViewer(VisualTreeHelper.GetChild(root, i));
+            if (found is not null)
+                return found;
+        }
+
+        return null;
+    }
+
+    private static double GetVerticalOffset(FrameworkElement element) =>
+        FindScrollViewer(element)?.VerticalOffset ?? 0;
+
+    private static void SetVerticalOffset(FrameworkElement element, double offset)
+    {
+        // The ScrollViewer's extent isn't updated yet immediately after an
+        // ItemsSource change — restoring the offset has to wait for the
+        // layout pass that follows, or it gets clamped back to 0.
+        element.Dispatcher.BeginInvoke(DispatcherPriority.Loaded,
+            new Action(() => FindScrollViewer(element)?.ScrollToVerticalOffset(offset)));
     }
 
     private ICollectionView? _recycleBinListFilterView;
@@ -500,9 +539,15 @@ public partial class MainWindow : Window
         // implicit style for every MenuItem resolved through this menu's
         // resource scope, top-level and nested submenu items alike.
         if (dark)
+        {
             RecycleBinContextMenu.Resources[typeof(MenuItem)] = FindResource("DarkMenuItemStyle");
+            RecycleBinContextMenu.Resources[typeof(Separator)] = FindResource("DarkMenuSeparatorStyle");
+        }
         else
+        {
             RecycleBinContextMenu.Resources.Remove(typeof(MenuItem));
+            RecycleBinContextMenu.Resources.Remove(typeof(Separator));
+        }
 
         // Same implicit-style-by-type trick at Window scope: Button's
         // hover/pressed chrome and ListViewItem's selected/hover chrome are
@@ -588,6 +633,12 @@ public partial class MainWindow : Window
         var selectedKeys = AppsListView.SelectedItems.Cast<AppMatchResult>()
             .Select(r => r.App.RegistryKeyPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+        // Clearing/refilling the backing collection resets the ListView's
+        // own ScrollViewer to the top — remember the scroll offset and put
+        // it back, so an auto-refresh doesn't visibly jump the list around
+        // while the user is scrolled down looking at something.
+        var scrollOffset = GetVerticalOffset(AppsListView);
+
         var newApps = new RegistryUninstallScanner().ScanAll().ToList();
 
         _apps.Clear();
@@ -606,6 +657,8 @@ public partial class MainWindow : Window
         AppsListView.SelectedItems.Clear();
         foreach (var result in _results.Where(r => selectedKeys.Contains(r.App.RegistryKeyPath)))
             AppsListView.SelectedItems.Add(result);
+
+        SetVerticalOffset(AppsListView, scrollOffset);
 
         var mismatches = _results.Count(r => r.Status != MatchStatus.Matched);
         Title = AppLocalization.Dutch
