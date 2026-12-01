@@ -1,15 +1,16 @@
 # Drop Uninstaller
 
-[**⬇ Download de laatste versie**](https://github.com/redubbledd1-ops/Drop-Uninstaller/releases/latest)
+[**⬇ Download the latest version**](https://github.com/redubbledd1-ops/Drop-Uninstaller/releases/latest)
 
-Drop Uninstaller is een Windows-app waarmee je een programma verwijdert door het simpelweg naar het venster (of het icoon) te slepen. Sleep een snelkoppeling of .exe van een geïnstalleerd programma erop, en de app zoekt zelf de bijbehorende registry-installatie op en start de bijbehorende uninstaller — geen Configuratiescherm of Instellingen-menu meer nodig.
+Drop Uninstaller is a Windows app that uninstalls a program by simply dragging it onto the window (or its icon). Drop a shortcut or .exe of an installed program onto it, and the app finds the matching registry installation and launches its uninstaller for you — no more digging through Control Panel or Settings.
 
-## Functies
+## Features
 
-- Herkent geïnstalleerde programma's (registry) én Microsoft Store/UWP-apps
-- Sleep-en-verwijder: snelkoppeling of .exe naar het venster slepen is genoeg
-- Rechtermuisklik-context­menu "Uninstall met Drop Uninstaller" op .exe/.lnk-bestanden
-- Prullenbak-beheer: bekijken, herstellen, definitief verwijderen, sorteren en zoeken
-- Geschiedenis van verwijderde apps/bestanden, met instelbare bewaartermijn
-- Licht en donker thema
-- Nederlands en Engels
+- Recognizes installed programs (registry) as well as Microsoft Store/UWP apps
+- Drag-and-drop uninstall: just drop a shortcut or .exe onto the window
+- Right-click context menu entry "Uninstall with Drop Uninstaller" on .exe/.lnk files
+- Recycle Bin management: view, restore, permanently delete, sort, and search
+- History of deleted apps/files, with a configurable retention period
+- Light and dark theme
+- Dutch and English UI
+- Checks for new releases on startup

@@ -124,6 +124,10 @@ public partial class MainWindow : Window
             // normal launch (cheap, idempotent) — only here, never on the
             // quick one-shot uninstall path, to keep that path instant.
             ContextMenuIntegration.SetEnabled(_settings.ContextMenuUninstall);
+
+            // Same reasoning as the context-menu sync above: only a normal
+            // launch (no drop-to-delete argument) should ever show this.
+            CheckForUpdatesOnStartup();
         }
 
         ApplyRecycleBinViewMode();
@@ -1265,6 +1269,31 @@ public partial class MainWindow : Window
         var errorText = string.Join("\n", errors);
         MessageBox.Show(this, AppLocalization.T($"Kon {errors.Count} bestand(en) niet verwijderen:\n{errorText}", $"Could not delete {errors.Count} file(s):\n{errorText}"),
             "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+    }
+
+    private async void CheckForUpdatesOnStartup()
+    {
+        var update = await UpdateChecker.CheckForUpdateAsync();
+        if (update is null)
+            return;
+
+        var openPage = MessageBox.Show(this,
+            AppLocalization.T(
+                $"Er is een nieuwe versie beschikbaar: v{update.Version} (jij hebt v{UpdateChecker.CurrentVersion}).\n\nWil je de downloadpagina openen?",
+                $"A new version is available: v{update.Version} (you have v{UpdateChecker.CurrentVersion}).\n\nOpen the download page?"),
+            AppLocalization.T("Update beschikbaar", "Update available"), MessageBoxButton.YesNo, MessageBoxImage.Information);
+
+        if (openPage != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(update.DownloadUrl) { UseShellExecute = true });
+        }
+        catch
+        {
+            // Best effort — opening the browser failed, nothing more to do.
+        }
     }
 
     private void SettingsButton_Click(object sender, RoutedEventArgs e)
