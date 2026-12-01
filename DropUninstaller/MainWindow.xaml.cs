@@ -157,7 +157,7 @@ public partial class MainWindow : Window
 
         AppsCategoryLabel.Text = t("Weergeven:", "Show:");
         AppsCategoryAllItem.Content = t("Alle applicaties", "All applications");
-        AppsCategoryStoreItem.Content = t("Microsoft applicaties", "Microsoft applications");
+        AppsCategoryStoreItem.Content = t("Microsoft Store", "Microsoft Store");
         AppsCategoryOtherItem.Content = t("Overige applicaties", "Other applications");
 
         AppsCategoryAllButton.Content = AppsCategoryAllItem.Content;
