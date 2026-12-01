@@ -12,6 +12,12 @@ public sealed class AppSettings
     public bool InstantDeleteNonPrograms { get; set; } = true;
     public bool InstantUninstall { get; set; } = true;
 
+    /// "auto" (detect Dutch, else English), "nl", or "en".
+    public string Language { get; set; } = "auto";
+
+    public int FileHistoryRetentionDays { get; set; } = 30;
+    public int ProgramHistoryRetentionDays { get; set; } = 30;
+
     public static AppSettings Load()
     {
         try

@@ -1,4 +1,6 @@
+using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using DropUninstaller.Services;
 
 namespace DropUninstaller;
@@ -6,13 +8,64 @@ namespace DropUninstaller;
 public partial class SettingsWindow : Window
 {
     private readonly AppSettings _settings;
+    private bool _loaded;
 
     public SettingsWindow(AppSettings settings)
     {
         InitializeComponent();
         _settings = settings;
+
+        ApplyLanguageTexts();
+
         InstantDeleteCheckBox.IsChecked = _settings.InstantDeleteNonPrograms;
         InstantUninstallCheckBox.IsChecked = _settings.InstantUninstall;
+        LanguageComboBox.SelectedItem = _settings.Language switch
+        {
+            "nl" => LanguageDutchItem,
+            "en" => LanguageEnglishItem,
+            _ => LanguageAutoItem
+        };
+
+        SelectRetention(FileRetentionComboBox, _settings.FileHistoryRetentionDays);
+        SelectRetention(ProgramRetentionComboBox, _settings.ProgramHistoryRetentionDays);
+
+        _loaded = true;
+    }
+
+    private static void SelectRetention(ComboBox comboBox, int days)
+    {
+        comboBox.SelectedItem = comboBox.Items.Cast<ComboBoxItem>()
+            .FirstOrDefault(item => (string)item.Tag == days.ToString())
+            ?? comboBox.Items.Cast<ComboBoxItem>().First(item => item.Tag.Equals("30"));
+    }
+
+    private void ApplyLanguageTexts()
+    {
+        var t = AppLocalization.T;
+
+        Title = t("Instellingen", "Settings");
+        InstantDeleteCheckBox.Content = t("Niet-programma bestanden direct verwijderen (geen bevestiging)",
+            "Instantly delete non-program files (no confirmation)");
+        InstantDeleteHint.Text = t(
+            "Sleep je iets dat geen programma lijkt (geen .exe/.lnk) naar het venster, dan gaat het meteen naar de Prullenbak. Staat dit uit, dan wordt elke keer eerst om bevestiging gevraagd.",
+            "Drop something that doesn't look like a program (not .exe/.lnk) onto the window, and it goes straight to the Recycle Bin. Turn this off to be asked for confirmation every time.");
+
+        InstantUninstallCheckBox.Content = t("Programma's direct uninstallen (geen bevestiging)",
+            "Instantly uninstall programs (no confirmation)");
+        InstantUninstallHint.Text = t(
+            "Herkent de app een gedropt bestand als een geïnstalleerd programma, dan start de uninstaller meteen zonder bevestiging. Staat dit uit, dan wordt elke keer eerst om bevestiging gevraagd.",
+            "When the app recognizes a dropped file as an installed program, it starts the uninstaller immediately with no confirmation. Turn this off to be asked for confirmation every time.");
+
+        LanguageLabel.Text = t("Taal", "Language");
+        LanguageAutoItem.Content = t("Automatisch herkennen (standaard Engels, herkent Nederlands)",
+            "Automatic detection (defaults to English, recognizes Dutch)");
+        LanguageDutchItem.Content = "Nederlands";
+        LanguageEnglishItem.Content = "English";
+
+        FileRetentionLabel.Text = t("Bestanden-geschiedenis bewaren (dagen)", "Keep file history for (days)");
+        ProgramRetentionLabel.Text = t("Programma's-geschiedenis bewaren (dagen)", "Keep program history for (days)");
+
+        CloseButton.Content = t("Sluiten", "Close");
     }
 
     private void InstantDeleteCheckBox_Changed(object sender, RoutedEventArgs e)
@@ -24,6 +77,36 @@ public partial class SettingsWindow : Window
     private void InstantUninstallCheckBox_Changed(object sender, RoutedEventArgs e)
     {
         _settings.InstantUninstall = InstantUninstallCheckBox.IsChecked == true;
+        _settings.Save();
+    }
+
+    private void LanguageComboBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (!_loaded || LanguageComboBox.SelectedItem is not System.Windows.Controls.ComboBoxItem item)
+            return;
+
+        _settings.Language = (string)item.Tag;
+        _settings.Save();
+
+        AppLocalization.Apply(_settings.Language);
+        ApplyLanguageTexts();
+    }
+
+    private void FileRetentionComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_loaded || FileRetentionComboBox.SelectedItem is not ComboBoxItem item)
+            return;
+
+        _settings.FileHistoryRetentionDays = int.Parse((string)item.Tag);
+        _settings.Save();
+    }
+
+    private void ProgramRetentionComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_loaded || ProgramRetentionComboBox.SelectedItem is not ComboBoxItem item)
+            return;
+
+        _settings.ProgramHistoryRetentionDays = int.Parse((string)item.Tag);
         _settings.Save();
     }
 
