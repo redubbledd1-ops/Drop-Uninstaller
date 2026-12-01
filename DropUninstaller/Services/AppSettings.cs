@@ -19,10 +19,15 @@ public sealed class AppSettings
     public int ProgramHistoryRetentionDays { get; set; } = 30;
 
     /// "apps" or "recyclebin" — which tab is selected when the app opens.
-    public string StartPage { get; set; } = "apps";
+    public string StartPage { get; set; } = "recyclebin";
 
     /// "light" or "dark".
     public string Theme { get; set; } = "light";
+
+    /// "details" (column list) or "icons" (icon grid) for the Recycle Bin tab.
+    public string RecycleBinViewMode { get; set; } = "details";
+
+    public double RecycleBinIconSize { get; set; } = 48;
 
     public static AppSettings Load()
     {

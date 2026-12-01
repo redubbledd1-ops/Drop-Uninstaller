@@ -1,6 +1,8 @@
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using DropUninstaller.Services;
 
 namespace DropUninstaller;
@@ -14,6 +16,27 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent();
         _settings = settings;
+
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+                Close();
+        };
+
+        foreach (var comboBox in new[]
+                 {
+                     LanguageComboBox, FileRetentionComboBox, ProgramRetentionComboBox,
+                     ThemeComboBox, StartPageComboBox
+                 })
+        {
+            // The dropdown occasionally opens upward instead of below the
+            // control — force it to always drop down underneath.
+            comboBox.Loaded += (_, _) =>
+            {
+                if (comboBox.Template.FindName("PART_Popup", comboBox) is Popup popup)
+                    popup.Placement = PlacementMode.Bottom;
+            };
+        }
 
         ApplyLanguageTexts();
         ApplyTheme();
@@ -125,8 +148,18 @@ public partial class SettingsWindow : Window
     private void ApplyTheme()
     {
         var dark = _settings.Theme == "dark";
+
+        ThemeColors.Apply(Resources, dark);
+
         Background = dark ? System.Windows.Media.Brushes.Black : System.Windows.SystemColors.ControlBrush;
         Foreground = dark ? System.Windows.Media.Brushes.White : System.Windows.SystemColors.ControlTextBrush;
+
+        var controlFg = Foreground;
+        foreach (var checkBox in new ContentControl[] { InstantDeleteCheckBox, InstantUninstallCheckBox })
+            checkBox.Foreground = controlFg;
+
+        foreach (var comboBox in new[] { LanguageComboBox, FileRetentionComboBox, ProgramRetentionComboBox, ThemeComboBox, StartPageComboBox })
+            comboBox.Foreground = controlFg;
     }
 
     private void ThemeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

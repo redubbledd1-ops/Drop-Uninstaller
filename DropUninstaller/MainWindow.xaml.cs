@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Media;
 using DropUninstaller.Models;
 using DropUninstaller.Services;
@@ -11,6 +12,17 @@ namespace DropUninstaller;
 
 public partial class MainWindow : Window
 {
+    public static readonly DependencyProperty RecycleIconSizeProperty =
+        DependencyProperty.Register(nameof(RecycleIconSize), typeof(double), typeof(MainWindow), new PropertyMetadata(48.0));
+
+    /// Bound by RecycleIconsTemplate so the icon glyph scales live as the
+    /// Recycle Bin's icon-view size is changed (Ctrl+scroll or the View menu).
+    public double RecycleIconSize
+    {
+        get => (double)GetValue(RecycleIconSizeProperty);
+        set => SetValue(RecycleIconSizeProperty, value);
+    }
+
     private readonly ICollectionView _resultsView;
     private readonly List<InstalledApp> _apps = new();
     private readonly List<AppMatchResult> _results = new();
@@ -66,6 +78,7 @@ public partial class MainWindow : Window
                 RefreshRecycleBinList();
         }
 
+        ApplyRecycleBinViewMode();
         SetupJumpList();
     }
 
@@ -90,11 +103,20 @@ public partial class MainWindow : Window
 
         AppsTab.Header = t("Programma's", "Programs");
         RecycleBinTab.Header = t("Prullenbak", "Recycle Bin");
-        RecycleNameColumn.Header = t("Naam", "Name");
-        RecycleLocationColumn.Header = t("Oorspronkelijke locatie", "Original location");
-        RecycleDeletedAtColumn.Header = t("Verwijderd op", "Deleted at");
-        RecycleSizeColumn.Header = t("Grootte", "Size");
+
+        var detailsView = (GridView)FindResource("RecycleDetailsView");
+        detailsView.Columns[0].Header = t("Naam", "Name");
+        detailsView.Columns[1].Header = t("Oorspronkelijke locatie", "Original location");
+        detailsView.Columns[2].Header = t("Verwijderd op", "Deleted at");
+        detailsView.Columns[3].Header = t("Grootte", "Size");
         RecycleBinRefreshButtonText.Text = t("Vernieuw", "Refresh");
+
+        ViewMenuItem.Header = t("Beeld", "View");
+        ViewDetailsMenuItem.Header = t("Details", "Details");
+        ViewExtraLargeMenuItem.Header = t("Extra grote pictogrammen", "Extra large icons");
+        ViewLargeMenuItem.Header = t("Grote pictogrammen", "Large icons");
+        ViewMediumMenuItem.Header = t("Middelgrote pictogrammen", "Medium icons");
+        ViewSmallMenuItem.Header = t("Kleine pictogrammen", "Small icons");
 
         OpenRecycleBinButtonText.Text = t("Prullenbak openen", "Open Recycle Bin");
         EmptyRecycleBinButtonText.Text = t("Prullenbak legen", "Empty Recycle Bin");
@@ -124,6 +146,60 @@ public partial class MainWindow : Window
 
     private void RecycleBinRefreshButton_Click(object sender, RoutedEventArgs e) => RefreshRecycleBinList();
 
+    private void ViewDetailsMenuItem_Click(object sender, RoutedEventArgs e) => SetRecycleBinView("details", _settings.RecycleBinIconSize);
+    private void ViewExtraLargeMenuItem_Click(object sender, RoutedEventArgs e) => SetRecycleBinView("icons", 96);
+    private void ViewLargeMenuItem_Click(object sender, RoutedEventArgs e) => SetRecycleBinView("icons", 64);
+    private void ViewMediumMenuItem_Click(object sender, RoutedEventArgs e) => SetRecycleBinView("icons", 48);
+    private void ViewSmallMenuItem_Click(object sender, RoutedEventArgs e) => SetRecycleBinView("icons", 32);
+
+    private void SetRecycleBinView(string mode, double iconSize)
+    {
+        _settings.RecycleBinViewMode = mode;
+        _settings.RecycleBinIconSize = iconSize;
+        _settings.Save();
+        ApplyRecycleBinViewMode();
+    }
+
+    /// Ctrl+scroll on the Recycle Bin list zooms the icon-view icon size,
+    /// switching into icon view first if the list was showing Details.
+    private void RecycleBinListView_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.Control)
+            return;
+
+        e.Handled = true;
+        var newSize = Math.Clamp(_settings.RecycleBinIconSize + (e.Delta > 0 ? 8 : -8), 24, 144);
+        SetRecycleBinView("icons", newSize);
+    }
+
+    /// Switches the Recycle Bin list between a column "Details" view and an
+    /// icon grid, so the full name/location/date/size columns don't have to
+    /// stay visible all the time — icon view just shows name under an icon.
+    private void ApplyRecycleBinViewMode()
+    {
+        RecycleIconSize = _settings.RecycleBinIconSize;
+        var icons = _settings.RecycleBinViewMode == "icons";
+
+        if (icons)
+        {
+            RecycleBinListView.View = null;
+            RecycleBinListView.ItemTemplate = (DataTemplate)FindResource("RecycleIconsTemplate");
+            RecycleBinListView.ItemsPanel = (ItemsPanelTemplate)FindResource("RecycleIconsPanel");
+        }
+        else
+        {
+            RecycleBinListView.ItemTemplate = null;
+            RecycleBinListView.ItemsPanel = (ItemsPanelTemplate)FindResource("RecycleDetailsPanel");
+            RecycleBinListView.View = (GridView)FindResource("RecycleDetailsView");
+        }
+
+        ViewDetailsMenuItem.IsChecked = !icons;
+        ViewExtraLargeMenuItem.IsChecked = icons && _settings.RecycleBinIconSize >= 96;
+        ViewLargeMenuItem.IsChecked = icons && _settings.RecycleBinIconSize is >= 64 and < 96;
+        ViewMediumMenuItem.IsChecked = icons && _settings.RecycleBinIconSize is >= 48 and < 64;
+        ViewSmallMenuItem.IsChecked = icons && _settings.RecycleBinIconSize < 48;
+    }
+
     private void RefreshRecycleBinList()
     {
         try
@@ -144,6 +220,8 @@ public partial class MainWindow : Window
     private void ApplyTheme()
     {
         var dark = _settings.Theme == "dark";
+
+        ThemeColors.Apply(Resources, dark);
 
         Background = dark ? System.Windows.Media.Brushes.Black : System.Windows.SystemColors.ControlBrush;
         Foreground = dark ? System.Windows.Media.Brushes.White : System.Windows.SystemColors.ControlTextBrush;
@@ -170,6 +248,9 @@ public partial class MainWindow : Window
             button.Background = controlBg;
             button.Foreground = controlFg;
         }
+
+        RecycleBinContextMenu.Background = controlBg;
+        RecycleBinContextMenu.Foreground = controlFg;
     }
 
     private void Window_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateToolbarTextVisibility();

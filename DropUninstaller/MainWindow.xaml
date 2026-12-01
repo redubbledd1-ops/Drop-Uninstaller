@@ -12,6 +12,26 @@
         AllowDrop="True" DragOver="DropZone_DragOver" Drop="DropZone_Drop">
     <Window.Resources>
         <conv:AppIconConverter x:Key="AppIconConverter"/>
+
+        <GridView x:Key="RecycleDetailsView">
+            <GridViewColumn DisplayMemberBinding="{Binding Name}" Width="260"/>
+            <GridViewColumn DisplayMemberBinding="{Binding OriginalLocation}" Width="280"/>
+            <GridViewColumn DisplayMemberBinding="{Binding DeletedAt}" Width="170"/>
+            <GridViewColumn DisplayMemberBinding="{Binding Size}" Width="100"/>
+        </GridView>
+        <ItemsPanelTemplate x:Key="RecycleDetailsPanel">
+            <VirtualizingStackPanel Orientation="Vertical"/>
+        </ItemsPanelTemplate>
+        <ItemsPanelTemplate x:Key="RecycleIconsPanel">
+            <WrapPanel Orientation="Horizontal"/>
+        </ItemsPanelTemplate>
+        <DataTemplate x:Key="RecycleIconsTemplate">
+            <StackPanel Orientation="Vertical" Margin="8" MaxWidth="140">
+                <TextBlock Text="&#xE8A5;" FontFamily="Segoe MDL2 Assets" HorizontalAlignment="Center"
+                           FontSize="{Binding RecycleIconSize, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                <TextBlock Text="{Binding Name}" TextAlignment="Center" TextWrapping="Wrap" FontSize="11" Margin="0,4,0,0"/>
+            </StackPanel>
+        </DataTemplate>
     </Window.Resources>
     <Grid Margin="8">
         <Grid.RowDefinitions>
@@ -28,6 +48,35 @@
         </StackPanel>
 
         <TabControl x:Name="MainTabControl" Grid.Row="1" SelectionChanged="MainTabControl_SelectionChanged">
+            <TabItem x:Name="RecycleBinTab">
+                <Grid Margin="0,8,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <ListView x:Name="RecycleBinListView" Grid.Row="0"
+                              PreviewMouseWheel="RecycleBinListView_PreviewMouseWheel">
+                        <ListView.ContextMenu>
+                            <ContextMenu x:Name="RecycleBinContextMenu">
+                                <MenuItem x:Name="ViewMenuItem">
+                                    <MenuItem x:Name="ViewDetailsMenuItem" IsCheckable="True" Click="ViewDetailsMenuItem_Click"/>
+                                    <MenuItem x:Name="ViewExtraLargeMenuItem" IsCheckable="True" Click="ViewExtraLargeMenuItem_Click"/>
+                                    <MenuItem x:Name="ViewLargeMenuItem" IsCheckable="True" Click="ViewLargeMenuItem_Click"/>
+                                    <MenuItem x:Name="ViewMediumMenuItem" IsCheckable="True" Click="ViewMediumMenuItem_Click"/>
+                                    <MenuItem x:Name="ViewSmallMenuItem" IsCheckable="True" Click="ViewSmallMenuItem_Click"/>
+                                </MenuItem>
+                            </ContextMenu>
+                        </ListView.ContextMenu>
+                    </ListView>
+                    <Button x:Name="RecycleBinRefreshButton" Grid.Row="1" HorizontalAlignment="Left"
+                            Padding="8,6" Margin="0,8,0,0" Click="RecycleBinRefreshButton_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="RecycleBinRefreshButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </TabItem>
             <TabItem x:Name="AppsTab">
                 <ListView x:Name="AppsListView" SelectionMode="Extended"
                           SelectionChanged="AppsListView_SelectionChanged">
@@ -49,31 +98,6 @@
                         </GridView>
                     </ListView.View>
                 </ListView>
-            </TabItem>
-            <TabItem x:Name="RecycleBinTab">
-                <Grid Margin="0,8,0,0">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-                    <ListView x:Name="RecycleBinListView" Grid.Row="0">
-                        <ListView.View>
-                            <GridView>
-                                <GridViewColumn x:Name="RecycleNameColumn" DisplayMemberBinding="{Binding Name}" Width="260"/>
-                                <GridViewColumn x:Name="RecycleLocationColumn" DisplayMemberBinding="{Binding OriginalLocation}" Width="280"/>
-                                <GridViewColumn x:Name="RecycleDeletedAtColumn" DisplayMemberBinding="{Binding DeletedAt}" Width="170"/>
-                                <GridViewColumn x:Name="RecycleSizeColumn" DisplayMemberBinding="{Binding Size}" Width="100"/>
-                            </GridView>
-                        </ListView.View>
-                    </ListView>
-                    <Button x:Name="RecycleBinRefreshButton" Grid.Row="1" HorizontalAlignment="Left"
-                            Padding="8,6" Margin="0,8,0,0" Click="RecycleBinRefreshButton_Click">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="RecycleBinRefreshButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-                </Grid>
             </TabItem>
         </TabControl>
 
