@@ -23,7 +23,7 @@ public static class ContextMenuIntegration
     {
         var exePath = Environment.ProcessPath ?? Environment.GetCommandLineArgs()[0];
         var command = $"\"{exePath}\" \"%1\"";
-        var label = AppLocalization.T("Uninstallen met Drop Uninstaller", "Uninstall with Drop Uninstaller");
+        var label = AppLocalization.T("Verwijder app", "Delete app");
 
         foreach (var fileType in FileTypes)
         {

@@ -26,7 +26,7 @@ public partial class SettingsWindow : Window
         foreach (var comboBox in new[]
                  {
                      LanguageComboBox, FileRetentionComboBox, ProgramRetentionComboBox,
-                     ThemeComboBox, StartPageComboBox
+                     ThemeComboBox, StartPageComboBox, AutoRefreshComboBox
                  })
         {
             // The dropdown occasionally opens upward instead of below the
@@ -57,6 +57,14 @@ public partial class SettingsWindow : Window
         ThemeComboBox.SelectedItem = _settings.Theme == "dark" ? ThemeDarkItem : ThemeLightItem;
         StartPageComboBox.SelectedItem = _settings.StartPage == "recyclebin" ? StartPageRecycleBinItem : StartPageAppsItem;
 
+        AutoRefreshComboBox.SelectedItem = _settings.AutoRefreshIntervalSeconds switch
+        {
+            15 => AutoRefresh15Item,
+            30 => AutoRefresh30Item,
+            60 => AutoRefresh60Item,
+            _ => AutoRefreshOffItem
+        };
+
         _loaded = true;
     }
 
@@ -84,8 +92,8 @@ public partial class SettingsWindow : Window
             "Herkent de app een gedropt bestand als een geïnstalleerd programma, dan start de uninstaller meteen zonder bevestiging. Staat dit uit, dan wordt elke keer eerst om bevestiging gevraagd.",
             "When the app recognizes a dropped file as an installed program, it starts the uninstaller immediately with no confirmation. Turn this off to be asked for confirmation every time.");
 
-        ContextMenuUninstallCheckBox.Content = t("'Uninstallen met Drop Uninstaller' tonen bij rechtermuisklik",
-            "Show 'Uninstall with Drop Uninstaller' on right-click");
+        ContextMenuUninstallCheckBox.Content = t("'Verwijder app' tonen bij rechtermuisklik",
+            "Show 'Delete app' on right-click");
         ContextMenuUninstallHint.Text = t(
             "Voegt een optie toe aan het rechtermuisklik-menu van .exe-bestanden en snelkoppelingen om ze direct met Drop Uninstaller te uninstallen.",
             "Adds an option to the right-click menu of .exe files and shortcuts to uninstall them directly with Drop Uninstaller.");
@@ -106,6 +114,12 @@ public partial class SettingsWindow : Window
         StartPageLabel.Text = t("Startpagina", "Start page");
         StartPageAppsItem.Content = t("Programma-selectie", "Program selection");
         StartPageRecycleBinItem.Content = t("Prullenbak", "Recycle Bin");
+
+        AutoRefreshLabel.Text = t("Automatisch verversen", "Auto-refresh");
+        AutoRefreshOffItem.Content = t("Uit", "Off");
+        AutoRefresh15Item.Content = t("Elke 15 seconden", "Every 15 seconds");
+        AutoRefresh30Item.Content = t("Elke 30 seconden", "Every 30 seconds");
+        AutoRefresh60Item.Content = t("Elke 60 seconden", "Every 60 seconds");
 
         CloseButton.Content = t("Sluiten", "Close");
     }
@@ -165,15 +179,19 @@ public partial class SettingsWindow : Window
 
         ThemeColors.Apply(Resources, dark);
 
-        Background = dark ? System.Windows.Media.Brushes.Black : System.Windows.SystemColors.ControlBrush;
-        Foreground = dark ? System.Windows.Media.Brushes.White : System.Windows.SystemColors.ControlTextBrush;
+        Background = dark ? System.Windows.Media.Brushes.Black : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(240, 240, 240));
+        Foreground = dark ? System.Windows.Media.Brushes.White : System.Windows.Media.Brushes.Black;
 
         var controlFg = Foreground;
         foreach (var checkBox in new ContentControl[] { InstantDeleteCheckBox, InstantUninstallCheckBox, ContextMenuUninstallCheckBox })
             checkBox.Foreground = controlFg;
 
-        foreach (var comboBox in new[] { LanguageComboBox, FileRetentionComboBox, ProgramRetentionComboBox, ThemeComboBox, StartPageComboBox })
+        var darkComboStyle = dark ? (Style)FindResource("DarkComboBoxStyle") : null;
+        foreach (var comboBox in new[] { LanguageComboBox, FileRetentionComboBox, ProgramRetentionComboBox, ThemeComboBox, StartPageComboBox, AutoRefreshComboBox })
+        {
             comboBox.Foreground = controlFg;
+            comboBox.Style = darkComboStyle;
+        }
     }
 
     private void ThemeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -192,6 +210,15 @@ public partial class SettingsWindow : Window
             return;
 
         _settings.StartPage = (string)item.Tag;
+        _settings.Save();
+    }
+
+    private void AutoRefreshComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_loaded || AutoRefreshComboBox.SelectedItem is not ComboBoxItem item)
+            return;
+
+        _settings.AutoRefreshIntervalSeconds = int.Parse((string)item.Tag);
         _settings.Save();
     }
 

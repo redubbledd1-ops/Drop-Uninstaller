@@ -4,10 +4,10 @@
 ; ..\DropUninstaller\bin\Release\publish-v5\DropUninstaller.exe
 
 #define MyAppName "Drop Uninstaller"
-#define MyAppVersion "1.11.0"
+#define MyAppVersion "1.19.0"
 #define MyAppPublisher "redubbledd1-ops"
 #define MyAppExeName "DropUninstaller.exe"
-#define MyPublishDir "..\DropUninstaller\bin\Release\publish-v111"
+#define MyPublishDir "..\DropUninstaller\bin\Release\publish-v119"
 #define MyIconFile "..\DropUninstaller\Assets\app.ico"
 
 [Setup]
@@ -27,6 +27,8 @@ ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes
 WizardStyle=modern
 UsePreviousTasks=no
+CloseApplications=yes
+RestartApplications=yes
 
 [Languages]
 Name: "dutch"; MessagesFile: "compiler:Languages\Dutch.isl"
@@ -36,7 +38,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce dontinheritcheck
 Name: "startmenuicon"; Description: "Snelkoppeling maken in Startmenu"; GroupDescription: "{cm:AdditionalIcons}"; Flags: dontinheritcheck
 Name: "taskbaricon"; Description: "Vastmaken aan taakbalk"; GroupDescription: "{cm:AdditionalIcons}"; Flags: dontinheritcheck
-Name: "contextmenu"; Description: "'Uninstallen met Drop Uninstaller' tonen bij rechtermuisklik op .exe-bestanden en snelkoppelingen"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce dontinheritcheck
+Name: "contextmenu"; Description: "'Verwijder app' tonen bij rechtermuisklik op .exe-bestanden en snelkoppelingen"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce dontinheritcheck
 
 [Files]
 Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

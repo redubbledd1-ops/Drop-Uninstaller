@@ -152,6 +152,29 @@
             </Setter>
         </Style>
 
+        <!-- Same root cause again: the Recycle Bin icon view's ListBoxItem
+             selected/hovered chrome ignores plain Background overrides. -->
+        <Style x:Key="DarkListBoxItemStyle" TargetType="ListBoxItem">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2A2A2A"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#464646"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- ScrollBar chrome is likewise hardcoded light and its default
              right-click "Scroll Here/Top/Bottom/..." context menu is a
              native popup that doesn't follow any of the overrides above,
@@ -253,6 +276,47 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+
+        <!-- The little square where horizontal and vertical scrollbars meet
+             (ScrollViewer's own corner Rectangle) stays hardcoded white in
+             the Fluent theme's built-in ListView/ListBox chrome, same as the
+             other controls above — needs its own template swap. -->
+        <Style x:Key="DarkScrollViewerStyle" TargetType="ScrollViewer">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollViewer">
+                        <Grid Background="{TemplateBinding Background}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <ScrollContentPresenter Grid.Column="0" Grid.Row="0"
+                                                     Margin="{TemplateBinding Padding}"
+                                                     Content="{TemplateBinding Content}"
+                                                     ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                     CanContentScroll="{TemplateBinding CanContentScroll}"/>
+                            <ScrollBar x:Name="PART_VerticalScrollBar" Grid.Column="1" Grid.Row="0"
+                                       Style="{StaticResource DarkScrollBarStyle}"
+                                       Value="{TemplateBinding VerticalOffset}"
+                                       Maximum="{TemplateBinding ScrollableHeight}"
+                                       ViewportSize="{TemplateBinding ViewportHeight}"
+                                       Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"/>
+                            <ScrollBar x:Name="PART_HorizontalScrollBar" Orientation="Horizontal" Grid.Column="0" Grid.Row="1"
+                                       Style="{StaticResource DarkScrollBarStyle}"
+                                       Value="{TemplateBinding HorizontalOffset}"
+                                       Maximum="{TemplateBinding ScrollableWidth}"
+                                       ViewportSize="{TemplateBinding ViewportWidth}"
+                                       Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}"/>
+                            <Rectangle Grid.Column="1" Grid.Row="1" Fill="#1E1E1E"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
     <Grid Margin="8">
         <Grid.RowDefinitions>
@@ -271,31 +335,34 @@
         <Grid Grid.Row="1">
             <TabControl x:Name="MainTabControl" SelectionChanged="MainTabControl_SelectionChanged">
                 <TabItem x:Name="RecycleBinTab">
-                    <Grid Margin="0,8,0,0">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="*"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-                        <Grid Grid.Row="0" PreviewMouseWheel="RecycleBinListView_PreviewMouseWheel">
-                            <Grid.ContextMenu>
-                                <ContextMenu x:Name="RecycleBinContextMenu">
-                                    <MenuItem x:Name="ViewMenuItem">
-                                        <MenuItem x:Name="ViewDetailsMenuItem" IsCheckable="True" Click="ViewDetailsMenuItem_Click"/>
-                                        <MenuItem x:Name="ViewExtraLargeMenuItem" IsCheckable="True" Click="ViewExtraLargeMenuItem_Click"/>
-                                        <MenuItem x:Name="ViewLargeMenuItem" IsCheckable="True" Click="ViewLargeMenuItem_Click"/>
-                                        <MenuItem x:Name="ViewMediumMenuItem" IsCheckable="True" Click="ViewMediumMenuItem_Click"/>
-                                        <MenuItem x:Name="ViewSmallMenuItem" IsCheckable="True" Click="ViewSmallMenuItem_Click"/>
-                                    </MenuItem>
-                                    <MenuItem x:Name="SortMenuItem">
-                                        <MenuItem x:Name="SortByNameMenuItem" IsCheckable="True" Click="SortByNameMenuItem_Click"/>
-                                        <MenuItem x:Name="SortByLocationMenuItem" IsCheckable="True" Click="SortByLocationMenuItem_Click"/>
-                                        <MenuItem x:Name="SortByDeletedAtMenuItem" IsCheckable="True" Click="SortByDeletedAtMenuItem_Click"/>
-                                        <MenuItem x:Name="SortBySizeMenuItem" IsCheckable="True" Click="SortBySizeMenuItem_Click"/>
-                                    </MenuItem>
-                                </ContextMenu>
-                            </Grid.ContextMenu>
+                    <Grid Margin="0,8,0,0" PreviewMouseWheel="RecycleBinListView_PreviewMouseWheel">
+                        <Grid.ContextMenu>
+                            <ContextMenu x:Name="RecycleBinContextMenu" Opened="RecycleBinContextMenu_Opened">
+                                <MenuItem x:Name="RestoreSelectedMenuItem" Click="RestoreSelectedMenuItem_Click"/>
+                                <MenuItem x:Name="DeleteSelectedMenuItem" Click="DeleteSelectedMenuItem_Click"/>
+                                <Separator/>
+                                <MenuItem x:Name="ViewMenuItem">
+                                    <MenuItem x:Name="ViewDetailsMenuItem" IsCheckable="True" Click="ViewDetailsMenuItem_Click"/>
+                                    <MenuItem x:Name="ViewExtraLargeMenuItem" IsCheckable="True" Click="ViewExtraLargeMenuItem_Click"/>
+                                    <MenuItem x:Name="ViewLargeMenuItem" IsCheckable="True" Click="ViewLargeMenuItem_Click"/>
+                                    <MenuItem x:Name="ViewMediumMenuItem" IsCheckable="True" Click="ViewMediumMenuItem_Click"/>
+                                    <MenuItem x:Name="ViewSmallMenuItem" IsCheckable="True" Click="ViewSmallMenuItem_Click"/>
+                                </MenuItem>
+                                <MenuItem x:Name="SortMenuItem">
+                                    <MenuItem x:Name="SortByNameMenuItem" IsCheckable="True" Click="SortByNameMenuItem_Click"/>
+                                    <MenuItem x:Name="SortByLocationMenuItem" IsCheckable="True" Click="SortByLocationMenuItem_Click"/>
+                                    <MenuItem x:Name="SortByDeletedAtMenuItem" IsCheckable="True" Click="SortByDeletedAtMenuItem_Click"/>
+                                    <MenuItem x:Name="SortBySizeMenuItem" IsCheckable="True" Click="SortBySizeMenuItem_Click"/>
+                                </MenuItem>
+                            </ContextMenu>
+                        </Grid.ContextMenu>
 
-                            <ListView x:Name="RecycleBinListView">
+                        <!-- Both lists use the control's own SelectionMode="Extended"
+                             for click/Ctrl/Shift selection. Each sits in its own host
+                             Grid, to which MarqueeSelection (attached in code-behind)
+                             adds drag-a-rectangle and click-empty-space-to-clear. -->
+                        <Grid x:Name="RecycleBinDetailsHost">
+                            <ListView x:Name="RecycleBinListView" SelectionMode="Extended">
                                 <ListView.View>
                                     <GridView>
                                         <GridViewColumn DisplayMemberBinding="{Binding Name}" Width="260"/>
@@ -305,33 +372,29 @@
                                     </GridView>
                                 </ListView.View>
                             </ListView>
-
-                            <ScrollViewer x:Name="RecycleBinIconsScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                                <ItemsControl x:Name="RecycleBinIconsView">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <WrapPanel Orientation="Horizontal"/>
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <StackPanel Orientation="Vertical" Margin="8" MaxWidth="140">
-                                                <TextBlock Text="&#xE8A5;" FontFamily="Segoe MDL2 Assets" HorizontalAlignment="Center"
-                                                           FontSize="{Binding RecycleIconSize, RelativeSource={RelativeSource AncestorType=Window}}"/>
-                                                <TextBlock Text="{Binding Name}" TextAlignment="Center" TextWrapping="Wrap" FontSize="11" Margin="0,4,0,0"/>
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
                         </Grid>
-                        <Button x:Name="RecycleBinRefreshButton" Grid.Row="1" HorizontalAlignment="Left"
-                                Padding="8,6" Margin="0,8,0,0" Click="RecycleBinRefreshButton_Click">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="RecycleBinRefreshButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
+
+                        <Grid x:Name="RecycleBinIconsHost" Visibility="Collapsed">
+                            <ListBox x:Name="RecycleBinIconsView" Background="Transparent" BorderThickness="0"
+                                     SelectionMode="Extended"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <ListBox.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ListBox.ItemsPanel>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Vertical" Margin="8" Width="140">
+                                            <TextBlock Text="&#xE8A5;" FontFamily="Segoe MDL2 Assets" HorizontalAlignment="Center"
+                                                       FontSize="{Binding RecycleIconSize, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                            <TextBlock Text="{Binding Name}" TextAlignment="Center" TextWrapping="Wrap" FontSize="11" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
                     </Grid>
                 </TabItem>
                 <TabItem x:Name="AppsTab">
@@ -357,50 +420,49 @@
                     </ListView>
                 </TabItem>
             </TabControl>
-
-            <!-- Overlaid on the TabControl's own header strip, to the right of
-                 the tab labels, instead of reserving a separate column that
-                 would otherwise reserve empty space for the whole row height. -->
-            <Button x:Name="RefreshButton" VerticalAlignment="Top" HorizontalAlignment="Right"
-                    Padding="8,6" Margin="0,2,2,0" Click="RefreshButton_Click">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="RefreshButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
-                </StackPanel>
-            </Button>
         </Grid>
 
-        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,8,0,0">
-            <Button x:Name="OpenRecycleBinButton" Padding="8,6" Margin="0,0,6,0" Click="OpenRecycleBinButton_Click">
+        <!-- LastChildFill="False" so every button docks only by its own
+             Dock side: the left group stacks from the left edge inward,
+             Settings docks to the right edge regardless of how much space
+             the left group uses, so it never drifts with window width. -->
+        <DockPanel Grid.Row="2" Margin="0,8,0,0" LastChildFill="False">
+            <Button x:Name="OpenRecycleBinButton" DockPanel.Dock="Left" Padding="8,6" Margin="0,0,6,0" Click="OpenRecycleBinButton_Click">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE838;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
                     <TextBlock x:Name="OpenRecycleBinButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
-            <Button x:Name="EmptyRecycleBinButton" Padding="8,6" Margin="0,0,6,0" Click="EmptyRecycleBinButton_Click">
+            <Button x:Name="EmptyRecycleBinButton" DockPanel.Dock="Left" Padding="8,6" Margin="0,0,6,0" Click="EmptyRecycleBinButton_Click">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
                     <TextBlock x:Name="EmptyRecycleBinButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
-            <Button x:Name="DeletedAppsButton" Padding="8,6" Margin="0,0,6,0" Click="DeletedAppsButton_Click">
+            <Button x:Name="DeletedAppsButton" DockPanel.Dock="Left" Padding="8,6" Margin="0,0,6,0" Click="DeletedAppsButton_Click">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE81C;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
                     <TextBlock x:Name="DeletedAppsButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
-            <Button x:Name="UninstallButton" Padding="8,6" Margin="0,0,6,0" Click="UninstallButton_Click">
+            <Button x:Name="UninstallButton" DockPanel.Dock="Left" Padding="8,6" Margin="0,0,6,0" Click="UninstallButton_Click">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
                     <TextBlock x:Name="UninstallButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
-            <Button x:Name="SettingsButton" Padding="8,6" Click="SettingsButton_Click">
+            <Button x:Name="RefreshButton" DockPanel.Dock="Left" Padding="8,6" Click="RefreshButton_Click">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="RefreshButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+            <Button x:Name="SettingsButton" DockPanel.Dock="Right" Padding="8,6" Click="SettingsButton_Click">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
                     <TextBlock x:Name="SettingsButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
-        </StackPanel>
+        </DockPanel>
     </Grid>
 </Window>

@@ -6,6 +6,11 @@ public sealed class RecycleBinItem
     public string OriginalLocation { get; set; } = "";
     public string DeletedAt { get; set; } = "";
     public string Size { get; set; } = "";
+
+    /// The item's actual path inside the hidden $Recycle.Bin folder —
+    /// a stable identifier for later restore/delete, unlike the
+    /// Shell-formatted display columns above.
+    public string Path { get; set; } = "";
 }
 
 /// Lists Recycle Bin contents via Shell.Application COM automation. Column
@@ -39,7 +44,8 @@ public static class RecycleBinContents
                 Name = (string)bin.GetDetailsOf(item, 0),
                 OriginalLocation = (string)bin.GetDetailsOf(item, 1),
                 DeletedAt = (string)bin.GetDetailsOf(item, 2),
-                Size = (string)bin.GetDetailsOf(item, 3)
+                Size = (string)bin.GetDetailsOf(item, 3),
+                Path = (string)item.Path
             });
         }
 

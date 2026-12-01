@@ -14,21 +14,33 @@ public static class ThemeColors
     {
         if (!dark)
         {
-            resources.Remove(System.Windows.SystemColors.WindowBrushKey);
-            resources.Remove(System.Windows.SystemColors.WindowTextBrushKey);
-            resources.Remove(System.Windows.SystemColors.ControlBrushKey);
-            resources.Remove(System.Windows.SystemColors.ControlTextBrushKey);
-            resources.Remove(System.Windows.SystemColors.ControlLightBrushKey);
-            resources.Remove(System.Windows.SystemColors.ControlLightLightBrushKey);
-            resources.Remove(System.Windows.SystemColors.ControlDarkBrushKey);
-            resources.Remove(System.Windows.SystemColors.ControlDarkDarkBrushKey);
-            resources.Remove(System.Windows.SystemColors.HighlightBrushKey);
-            resources.Remove(System.Windows.SystemColors.HighlightTextBrushKey);
-            resources.Remove(System.Windows.SystemColors.GrayTextBrushKey);
-            resources.Remove(System.Windows.SystemColors.InactiveSelectionHighlightBrushKey);
-            resources.Remove(System.Windows.SystemColors.InactiveSelectionHighlightTextBrushKey);
-            resources.Remove(System.Windows.SystemColors.MenuBrushKey);
-            resources.Remove(System.Windows.SystemColors.MenuTextBrushKey);
+            // The Fluent theme engine's own SystemColors are stark white —
+            // override with a softer, classic-Aero-like light gray instead
+            // of just removing (which would fall back to that stark white).
+            var lightWindow = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(240, 240, 240));
+            var lightControlLight = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(250, 250, 250));
+            var lightControlDark = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(160, 160, 160));
+            var lightControlDarkDark = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(105, 105, 105));
+            var lightHighlight = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(205, 232, 255));
+            var lightInactiveHighlight = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(217, 217, 217));
+            var lightGrayText = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(109, 109, 109));
+            var black = System.Windows.Media.Brushes.Black;
+
+            resources[System.Windows.SystemColors.WindowBrushKey] = lightWindow;
+            resources[System.Windows.SystemColors.WindowTextBrushKey] = black;
+            resources[System.Windows.SystemColors.ControlBrushKey] = lightWindow;
+            resources[System.Windows.SystemColors.ControlTextBrushKey] = black;
+            resources[System.Windows.SystemColors.ControlLightBrushKey] = lightControlLight;
+            resources[System.Windows.SystemColors.ControlLightLightBrushKey] = lightControlLight;
+            resources[System.Windows.SystemColors.ControlDarkBrushKey] = lightControlDark;
+            resources[System.Windows.SystemColors.ControlDarkDarkBrushKey] = lightControlDarkDark;
+            resources[System.Windows.SystemColors.HighlightBrushKey] = lightHighlight;
+            resources[System.Windows.SystemColors.HighlightTextBrushKey] = black;
+            resources[System.Windows.SystemColors.GrayTextBrushKey] = lightGrayText;
+            resources[System.Windows.SystemColors.InactiveSelectionHighlightBrushKey] = lightInactiveHighlight;
+            resources[System.Windows.SystemColors.InactiveSelectionHighlightTextBrushKey] = black;
+            resources[System.Windows.SystemColors.MenuBrushKey] = lightWindow;
+            resources[System.Windows.SystemColors.MenuTextBrushKey] = black;
             return;
         }
 

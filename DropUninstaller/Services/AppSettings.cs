@@ -37,6 +37,10 @@ public sealed class AppSettings
     /// menu of .exe files and shortcuts (HKCU, no admin rights needed).
     public bool ContextMenuUninstall { get; set; } = true;
 
+    /// Seconds between automatic refreshes of the active tab's list, or 0 to
+    /// disable auto-refresh entirely.
+    public int AutoRefreshIntervalSeconds { get; set; } = 0;
+
     public static AppSettings Load()
     {
         try

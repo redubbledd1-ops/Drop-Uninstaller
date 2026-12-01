@@ -1,10 +1,13 @@
-﻿using System.ComponentModel;
+﻿using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using DropUninstaller.Models;
 using DropUninstaller.Services;
 
@@ -36,6 +39,17 @@ public partial class MainWindow : Window
         InitializeComponent();
         ApplyLanguageTexts();
         ApplyTheme();
+
+        MarqueeSelection.Attach(RecycleBinDetailsHost, RecycleBinListView);
+        MarqueeSelection.Attach(RecycleBinIconsHost, RecycleBinIconsView);
+
+        // Ticks every second and only actually refreshes once that many
+        // seconds have passed — lets the configured interval (Settings,
+        // AppSettings.AutoRefreshIntervalSeconds) change at any time without
+        // needing to recreate or reconfigure the timer itself.
+        _autoRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _autoRefreshTimer.Tick += AutoRefreshTimer_Tick;
+        _autoRefreshTimer.Start();
 
         // Dragging a file onto the .exe/shortcut ICON (desktop, taskbar, "Open with")
         // launches a new process with that path as argv[1] — no window Drop event fires
@@ -122,7 +136,9 @@ public partial class MainWindow : Window
         detailsView.Columns[1].Header = t("Oorspronkelijke locatie", "Original location");
         detailsView.Columns[2].Header = t("Verwijderd op", "Deleted at");
         detailsView.Columns[3].Header = t("Grootte", "Size");
-        RecycleBinRefreshButtonText.Text = t("Vernieuw", "Refresh");
+
+        RestoreSelectedMenuItem.Header = t("Terugzetten", "Restore");
+        DeleteSelectedMenuItem.Header = t("Verwijderen", "Delete");
 
         ViewMenuItem.Header = t("Beeld", "View");
         ViewDetailsMenuItem.Header = t("Details", "Details");
@@ -148,7 +164,6 @@ public partial class MainWindow : Window
         SettingsButton.ToolTip = SettingsButtonText.Text;
         DeletedAppsButton.ToolTip = DeletedAppsButtonText.Text;
         RefreshButton.ToolTip = RefreshButtonText.Text;
-        RecycleBinRefreshButton.ToolTip = RecycleBinRefreshButtonText.Text;
 
         UpdateUninstallButtonLabel();
         UpdateToolbarTextVisibility();
@@ -158,13 +173,44 @@ public partial class MainWindow : Window
     private void AppsListView_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
         UpdateUninstallButtonLabel();
 
+    /// SelectionChanged is a bubbling event, so this handler also receives
+    /// it from every list inside the tabs. Without this check, selecting a
+    /// Recycle Bin item reloaded the whole list (new item objects, new
+    /// ItemsSource) and thereby wiped the selection that had just been made.
+    private readonly DispatcherTimer _autoRefreshTimer;
+    private int _autoRefreshElapsedSeconds;
+
+    private void AutoRefreshTimer_Tick(object? sender, EventArgs e)
+    {
+        var interval = _settings.AutoRefreshIntervalSeconds;
+        if (interval <= 0)
+        {
+            _autoRefreshElapsedSeconds = 0;
+            return;
+        }
+
+        if (++_autoRefreshElapsedSeconds < interval)
+            return;
+
+        _autoRefreshElapsedSeconds = 0;
+
+        // Selection survives this — BindRecycleBinItems/Rescan remember and
+        // restore it by path, so an auto-refresh never interrupts picking
+        // items to restore or delete.
+        if (RecycleBinTab is not null && ReferenceEquals(MainTabControl.SelectedItem, RecycleBinTab))
+            RefreshRecycleBinList();
+        else
+            Rescan();
+    }
+
     private void MainTabControl_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (!ReferenceEquals(e.OriginalSource, MainTabControl))
+            return;
+
         if (RecycleBinTab is not null && ReferenceEquals(MainTabControl.SelectedItem, RecycleBinTab))
             RefreshRecycleBinList();
     }
-
-    private void RecycleBinRefreshButton_Click(object sender, RoutedEventArgs e) => RefreshRecycleBinList();
 
     private void ViewDetailsMenuItem_Click(object sender, RoutedEventArgs e) => SetRecycleBinView("details", _settings.RecycleBinIconSize);
     private void ViewExtraLargeMenuItem_Click(object sender, RoutedEventArgs e) => SetRecycleBinView("icons", 96);
@@ -178,10 +224,18 @@ public partial class MainWindow : Window
 
     private void SetRecycleBinView(string mode, double iconSize)
     {
+        // Details and icon view are two separate controls, each with its
+        // own selection — carry it over so switching views keeps it.
+        var previousList = ActiveRecycleBinList;
+        var selectedPaths = GetSelectedRecycleBinPaths();
+
         _settings.RecycleBinViewMode = mode;
         _settings.RecycleBinIconSize = iconSize;
         _settings.Save();
         ApplyRecycleBinViewMode();
+
+        if (!ReferenceEquals(previousList, ActiveRecycleBinList))
+            SelectRecycleBinPaths(selectedPaths);
     }
 
     private void SortByNameMenuItem_Click(object sender, RoutedEventArgs e) => SetRecycleBinSort("Name");
@@ -241,8 +295,8 @@ public partial class MainWindow : Window
         RecycleIconSize = _settings.RecycleBinIconSize;
         var icons = _settings.RecycleBinViewMode == "icons";
 
-        RecycleBinListView.Visibility = icons ? Visibility.Collapsed : Visibility.Visible;
-        RecycleBinIconsScroll.Visibility = icons ? Visibility.Visible : Visibility.Collapsed;
+        RecycleBinDetailsHost.Visibility = icons ? Visibility.Collapsed : Visibility.Visible;
+        RecycleBinIconsHost.Visibility = icons ? Visibility.Visible : Visibility.Collapsed;
 
         ViewDetailsMenuItem.IsChecked = !icons;
         ViewExtraLargeMenuItem.IsChecked = icons && _settings.RecycleBinIconSize >= 96;
@@ -280,8 +334,98 @@ public partial class MainWindow : Window
         };
 
         var ordered = _settings.RecycleBinSortDescending ? sorted.Reverse().ToList() : sorted.ToList();
-        RecycleBinListView.ItemsSource = ordered;
-        RecycleBinIconsView.ItemsSource = ordered;
+
+        // Rebinding replaces every item object, which drops the selection —
+        // remember it by path and put it back, so a refresh or re-sort
+        // never deselects anything that is still in the Recycle Bin.
+        var selectedPaths = GetSelectedRecycleBinPaths();
+
+        // Two independent views over the same list — sharing one ICollectionView
+        // between two Selector controls couples their selection/current-item
+        // state in surprising ways, which is why plain click-select in the icon
+        // view stopped working once both controls were bound to the same view.
+        _recycleBinListFilterView = new ListCollectionView(ordered) { Filter = FilterRecycleBinByName };
+        _recycleBinIconsFilterView = new ListCollectionView(ordered) { Filter = FilterRecycleBinByName };
+        RecycleBinListView.ItemsSource = _recycleBinListFilterView;
+        RecycleBinIconsView.ItemsSource = _recycleBinIconsFilterView;
+
+        SelectRecycleBinPaths(selectedPaths);
+    }
+
+    private ICollectionView? _recycleBinListFilterView;
+    private ICollectionView? _recycleBinIconsFilterView;
+
+    /// The Recycle Bin list that is currently on screen (details or icons).
+    private ListBox ActiveRecycleBinList =>
+        _settings.RecycleBinViewMode == "icons" ? RecycleBinIconsView : RecycleBinListView;
+
+    private List<RecycleBinItem> GetSelectedRecycleBinItems() =>
+        ActiveRecycleBinList.SelectedItems.Cast<RecycleBinItem>().ToList();
+
+    private HashSet<string> GetSelectedRecycleBinPaths() =>
+        GetSelectedRecycleBinItems().Select(i => i.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private void SelectRecycleBinPaths(HashSet<string> paths)
+    {
+        var list = ActiveRecycleBinList;
+        list.UnselectAll();
+
+        foreach (var item in list.Items.Cast<RecycleBinItem>().Where(i => paths.Contains(i.Path)))
+            list.SelectedItems.Add(item);
+    }
+
+    private void RecycleBinContextMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        var hasSelection = GetSelectedRecycleBinItems().Count > 0;
+        RestoreSelectedMenuItem.IsEnabled = hasSelection;
+        DeleteSelectedMenuItem.IsEnabled = hasSelection;
+    }
+
+    private void RestoreSelectedMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var items = GetSelectedRecycleBinItems();
+        if (items.Count == 0)
+            return;
+
+        RecycleBinActions.Restore(items.Select(i => i.Path));
+        RefreshRecycleBinList();
+    }
+
+    private void DeleteSelectedMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var items = GetSelectedRecycleBinItems();
+        if (items.Count == 0)
+            return;
+
+        var message = AppLocalization.T(
+            $"Weet je zeker dat je {items.Count} item(s) permanent wilt verwijderen? Dit kan niet ongedaan worden gemaakt.",
+            $"Are you sure you want to permanently delete {items.Count} item(s)? This cannot be undone.");
+
+        var result = MessageBox.Show(this, message, "Drop Uninstaller",
+            MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (result != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            new RecycleBinService().DeletePermanently(items.Select(i => i.Path));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, AppLocalization.T($"Kon niet verwijderen:\n{ex.Message}", $"Could not delete:\n{ex.Message}"),
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+
+        RefreshRecycleBinList();
+    }
+
+    private bool FilterRecycleBinByName(object item)
+    {
+        if (string.IsNullOrWhiteSpace(SearchBox.Text))
+            return true;
+
+        return item is RecycleBinItem entry &&
+               entry.Name.Contains(SearchBox.Text, StringComparison.OrdinalIgnoreCase);
     }
 
     /// Applies "full black" dark mode directly on the controls that have
@@ -298,15 +442,17 @@ public partial class MainWindow : Window
         // same override is applied directly on the menu's own Resources too.
         ThemeColors.Apply(RecycleBinContextMenu.Resources, dark);
 
-        Background = dark ? System.Windows.Media.Brushes.Black : System.Windows.SystemColors.ControlBrush;
-        Foreground = dark ? System.Windows.Media.Brushes.White : System.Windows.SystemColors.ControlTextBrush;
+        Background = dark ? System.Windows.Media.Brushes.Black : new SolidColorBrush(System.Windows.Media.Color.FromRgb(240, 240, 240));
+        Foreground = dark ? System.Windows.Media.Brushes.White : System.Windows.Media.Brushes.Black;
 
         // On top of the Fluent dark palette (which defaults to a dark gray),
-        // push every opaque surface down to near-black as requested.
+        // push every opaque surface down to near-black as requested. Light
+        // mode gets a softer off-white instead of the Fluent theme's stark
+        // pure-white, closer to the classic Aero look.
         var controlBg = dark
             ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(14, 14, 14))
-            : System.Windows.SystemColors.WindowBrush;
-        var controlFg = dark ? System.Windows.Media.Brushes.White : System.Windows.SystemColors.ControlTextBrush;
+            : new SolidColorBrush(System.Windows.Media.Color.FromRgb(250, 250, 250));
+        var controlFg = dark ? System.Windows.Media.Brushes.White : System.Windows.Media.Brushes.Black;
 
         SearchBox.Background = controlBg;
         SearchBox.Foreground = controlFg;
@@ -314,12 +460,14 @@ public partial class MainWindow : Window
         AppsListView.Foreground = controlFg;
         RecycleBinListView.Background = controlBg;
         RecycleBinListView.Foreground = controlFg;
+        RecycleBinIconsView.Background = controlBg;
+        RecycleBinIconsView.Foreground = controlFg;
         MainTabControl.Background = Background;
 
         foreach (var button in new ContentControl[]
                  {
                      OpenRecycleBinButton, EmptyRecycleBinButton, DeletedAppsButton,
-                     RefreshButton, UninstallButton, SettingsButton, RecycleBinRefreshButton
+                     RefreshButton, UninstallButton, SettingsButton
                  })
         {
             button.Background = controlBg;
@@ -354,13 +502,17 @@ public partial class MainWindow : Window
         {
             Resources[typeof(Button)] = FindResource("DarkButtonStyle");
             Resources[typeof(ListViewItem)] = FindResource("DarkListViewItemStyle");
+            Resources[typeof(ListBoxItem)] = FindResource("DarkListBoxItemStyle");
             Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = FindResource("DarkScrollBarStyle");
+            Resources[typeof(ScrollViewer)] = FindResource("DarkScrollViewerStyle");
         }
         else
         {
             Resources.Remove(typeof(Button));
             Resources.Remove(typeof(ListViewItem));
+            Resources.Remove(typeof(ListBoxItem));
             Resources.Remove(typeof(System.Windows.Controls.Primitives.ScrollBar));
+            Resources.Remove(typeof(ScrollViewer));
         }
     }
 
@@ -412,6 +564,13 @@ public partial class MainWindow : Window
     /// Re-reads the registry and Start Menu and refreshes the list.
     private void Rescan()
     {
+        // Match objects are recreated below, so remember the current
+        // selection by its stable registry key path and restore it
+        // afterwards — otherwise a rescan/auto-refresh would silently
+        // deselect whatever the user was about to uninstall.
+        var selectedKeys = AppsListView.SelectedItems.Cast<AppMatchResult>()
+            .Select(r => r.App.RegistryKeyPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         var newApps = new RegistryUninstallScanner().ScanAll().ToList();
 
         _apps.Clear();
@@ -427,13 +586,25 @@ public partial class MainWindow : Window
         _results.AddRange(newResults);
         _resultsView.Refresh();
 
+        AppsListView.SelectedItems.Clear();
+        foreach (var result in _results.Where(r => selectedKeys.Contains(r.App.RegistryKeyPath)))
+            AppsListView.SelectedItems.Add(result);
+
         var mismatches = _results.Count(r => r.Status != MatchStatus.Matched);
         Title = AppLocalization.Dutch
             ? $"Drop Uninstaller — {_results.Count} apps, {mismatches} zonder nette match"
             : $"Drop Uninstaller — {_results.Count} apps, {mismatches} without a clean match";
     }
 
-    private void RefreshButton_Click(object sender, RoutedEventArgs e) => Rescan();
+    /// One shared refresh button now covers both tabs — it refreshes
+    /// whichever one is currently active.
+    private void RefreshButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ReferenceEquals(MainTabControl.SelectedItem, RecycleBinTab))
+            RefreshRecycleBinList();
+        else
+            Rescan();
+    }
 
     private void OpenRecycleBinButton_Click(object sender, RoutedEventArgs e)
     {
@@ -506,8 +677,12 @@ public partial class MainWindow : Window
                result.App.DisplayName.Contains(SearchBox.Text, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void SearchBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) =>
+    private void SearchBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
         _resultsView.Refresh();
+        _recycleBinListFilterView?.Refresh();
+        _recycleBinIconsFilterView?.Refresh();
+    }
 
     private void DropZone_DragOver(object sender, DragEventArgs e)
     {
@@ -521,8 +696,7 @@ public partial class MainWindow : Window
             return;
 
         var paths = (string[])e.Data.GetData(DataFormats.FileDrop);
-        var dropped = paths.FirstOrDefault();
-        if (dropped is not null)
+        foreach (var dropped in paths)
             ResolveAndUninstall(dropped);
     }
 
