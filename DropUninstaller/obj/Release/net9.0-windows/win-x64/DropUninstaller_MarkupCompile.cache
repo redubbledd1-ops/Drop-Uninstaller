@@ -1,0 +1,20 @@
+﻿DropUninstaller
+
+
+winexe
+C#
+.cs
+C:\Users\redub\Desktop\Projects\Drop Uninstaller\DropUninstaller\obj\Release\net9.0-windows\win-x64\
+DropUninstaller
+none
+false
+TRACE;RELEASE;NET;NET9_0;NETCOREAPP;WINDOWS;WINDOWS7_0;NET5_0_OR_GREATER;NET6_0_OR_GREATER;NET7_0_OR_GREATER;NET8_0_OR_GREATER;NET9_0_OR_GREATER;NETCOREAPP3_0_OR_GREATER;NETCOREAPP3_1_OR_GREATER;WINDOWS7_0_OR_GREATER
+C:\Users\redub\Desktop\Projects\Drop Uninstaller\DropUninstaller\App.xaml
+3628774509
+
+31-1905420058
+210-1509043043
+ConfirmDialog.xaml;MainWindow.xaml;SettingsWindow.xaml;
+
+False
+
