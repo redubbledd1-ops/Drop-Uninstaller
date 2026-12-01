@@ -571,6 +571,7 @@
                               SelectionChanged="AppsListView_SelectionChanged">
                         <ListView.ContextMenu>
                             <ContextMenu x:Name="AppsContextMenu" Opened="AppsContextMenu_Opened">
+                                <MenuItem x:Name="CreateDesktopShortcutMenuItem" Click="CreateDesktopShortcutMenuItem_Click"/>
                                 <MenuItem x:Name="OpenAppMenuItem" Click="OpenAppMenuItem_Click"/>
                                 <MenuItem x:Name="CopyAppAddressMenuItem" Click="CopyAppAddressMenuItem_Click"/>
                                 <MenuItem x:Name="OpenAppLocationMenuItem" Click="OpenAppLocationMenuItem_Click"/>

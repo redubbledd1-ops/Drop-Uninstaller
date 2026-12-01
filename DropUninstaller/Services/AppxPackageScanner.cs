@@ -23,10 +23,10 @@ public sealed class AppxPackageScanner
         var packages = RunJson<AppxRaw>(
             "Get-AppxPackage | Select-Object Name,PackageFullName,PackageFamilyName,InstallLocation,IsFramework,IsResourcePackage,NonRemovable | ConvertTo-Json -Compress");
 
-        var displayNames = RunJson<StartAppRaw>("Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress")
+        var startApps = RunJson<StartAppRaw>("Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress")
             .Where(a => !string.IsNullOrEmpty(a.AppID) && a.AppID.Contains('!'))
             .GroupBy(a => a.AppID![..a.AppID.IndexOf('!')])
-            .ToDictionary(g => g.Key, g => g.First().Name ?? "", StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
         var apps = new List<InstalledApp>();
         foreach (var package in packages)
@@ -41,19 +41,20 @@ public sealed class AppxPackageScanner
             // components (Xbox overlays, OneDrive's sync helper, ...) with
             // no user-facing app at all, and those aren't meant to be
             // uninstalled from here.
-            if (!displayNames.TryGetValue(package.PackageFamilyName, out var displayName) || string.IsNullOrWhiteSpace(displayName))
+            if (!startApps.TryGetValue(package.PackageFamilyName, out var startApp) || string.IsNullOrWhiteSpace(startApp.Name))
                 continue;
 
             apps.Add(new InstalledApp
             {
-                DisplayName = displayName,
+                DisplayName = startApp.Name!,
                 Hive = UninstallHive.Hkcu,
                 InstallLocation = package.InstallLocation,
                 UninstallString = null,
                 IsSystemComponent = false,
                 RegistryKeyPath = "appx:" + package.PackageFamilyName,
                 IsAppx = true,
-                AppxPackageFullName = package.PackageFullName
+                AppxPackageFullName = package.PackageFullName,
+                AppUserModelId = startApp.AppID
             });
         }
 

@@ -191,6 +191,7 @@ public partial class MainWindow : Window
         RestoreSelectedMenuItem.Header = t("Terugzetten", "Restore");
         DeleteSelectedMenuItem.Header = t("Verwijderen", "Delete");
 
+        CreateDesktopShortcutMenuItem.Header = t("Snelkoppeling Bureaublad", "Create Desktop Shortcut");
         OpenAppMenuItem.Header = t("Open", "Open");
         CopyAppAddressMenuItem.Header = t("Kopieer adres", "Copy address");
         OpenAppLocationMenuItem.Header = t("Open locatie", "Open location");
@@ -1451,12 +1452,41 @@ public partial class MainWindow : Window
     {
         var selected = AppsListView.SelectedItems.Cast<AppMatchResult>().ToList();
         var hasSelection = selected.Count > 0;
-        var hasPath = selected.Count == 1 && !string.IsNullOrWhiteSpace(GetAppPath(selected[0]));
+        var single = selected.Count == 1 ? selected[0] : null;
+        var hasPath = single is not null && !string.IsNullOrWhiteSpace(GetAppPath(single));
+        var isAppx = single?.App.IsAppx ?? false;
+
+        // Store apps install into C:\Program Files\WindowsApps, which a
+        // standard account can't browse into — "Open locatie" would just
+        // land on Program Files itself, so it's hidden for these apps.
+        // Making a desktop shortcut is the thing that's actually a hassle
+        // for them, so that option is offered instead, first in the menu.
+        CreateDesktopShortcutMenuItem.Visibility = isAppx ? Visibility.Visible : Visibility.Collapsed;
+        CreateDesktopShortcutMenuItem.IsEnabled = isAppx && !string.IsNullOrWhiteSpace(single?.App.AppUserModelId);
 
         OpenAppMenuItem.IsEnabled = hasPath;
         CopyAppAddressMenuItem.IsEnabled = hasPath;
-        OpenAppLocationMenuItem.IsEnabled = hasPath;
+        OpenAppLocationMenuItem.Visibility = isAppx ? Visibility.Collapsed : Visibility.Visible;
+        OpenAppLocationMenuItem.IsEnabled = hasPath && !isAppx;
         DeleteAppMenuItem.IsEnabled = hasSelection;
+    }
+
+    private void CreateDesktopShortcutMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = AppsListView.SelectedItems.Cast<AppMatchResult>().FirstOrDefault();
+        var aumid = selected?.App.AppUserModelId;
+        if (string.IsNullOrWhiteSpace(aumid))
+            return;
+
+        try
+        {
+            AppxShortcutCreator.CreateDesktopShortcut(aumid, selected!.App.DisplayName);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, AppLocalization.T($"Kon snelkoppeling niet maken:\n{ex.Message}", $"Could not create shortcut:\n{ex.Message}"),
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private static string GetAppPath(AppMatchResult result) =>

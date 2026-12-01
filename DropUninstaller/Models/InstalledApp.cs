@@ -25,4 +25,9 @@ public sealed class InstalledApp
     /// Only set when IsAppx is true — the full package identity
     /// (Name_Version_Architecture__PublisherId) Remove-AppxPackage needs.
     public string? AppxPackageFullName { get; init; }
+
+    /// Only set when IsAppx is true — "PackageFamilyName!AppId", the id
+    /// Windows uses for shell:AppsFolder\&lt;this&gt; (used to create a
+    /// desktop shortcut, since there's no real install folder to link to).
+    public string? AppUserModelId { get; init; }
 }
