@@ -332,6 +332,24 @@ public partial class MainWindow : Window
             RecycleBinContextMenu.Resources[typeof(MenuItem)] = FindResource("DarkMenuItemStyle");
         else
             RecycleBinContextMenu.Resources.Remove(typeof(MenuItem));
+
+        // Same implicit-style-by-type trick at Window scope: Button's
+        // hover/pressed chrome and ListViewItem's selected/hover chrome are
+        // both baked-in visual states that ignore plain property overrides,
+        // and ScrollBar is both hardcoded light and carries a native
+        // unthemed context menu — all three need a real template swap.
+        if (dark)
+        {
+            Resources[typeof(Button)] = FindResource("DarkButtonStyle");
+            Resources[typeof(ListViewItem)] = FindResource("DarkListViewItemStyle");
+            Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = FindResource("DarkScrollBarStyle");
+        }
+        else
+        {
+            Resources.Remove(typeof(Button));
+            Resources.Remove(typeof(ListViewItem));
+            Resources.Remove(typeof(System.Windows.Controls.Primitives.ScrollBar));
+        }
     }
 
     private void Window_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateToolbarTextVisibility();
