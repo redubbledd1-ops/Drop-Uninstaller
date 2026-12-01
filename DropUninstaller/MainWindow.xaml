@@ -13,25 +13,90 @@
     <Window.Resources>
         <conv:AppIconConverter x:Key="AppIconConverter"/>
 
-        <GridView x:Key="RecycleDetailsView">
-            <GridViewColumn DisplayMemberBinding="{Binding Name}" Width="260"/>
-            <GridViewColumn DisplayMemberBinding="{Binding OriginalLocation}" Width="280"/>
-            <GridViewColumn DisplayMemberBinding="{Binding DeletedAt}" Width="170"/>
-            <GridViewColumn DisplayMemberBinding="{Binding Size}" Width="100"/>
-        </GridView>
-        <ItemsPanelTemplate x:Key="RecycleDetailsPanel">
-            <VirtualizingStackPanel Orientation="Vertical"/>
-        </ItemsPanelTemplate>
-        <ItemsPanelTemplate x:Key="RecycleIconsPanel">
-            <WrapPanel Orientation="Horizontal"/>
-        </ItemsPanelTemplate>
-        <DataTemplate x:Key="RecycleIconsTemplate">
-            <StackPanel Orientation="Vertical" Margin="8" MaxWidth="140">
-                <TextBlock Text="&#xE8A5;" FontFamily="Segoe MDL2 Assets" HorizontalAlignment="Center"
-                           FontSize="{Binding RecycleIconSize, RelativeSource={RelativeSource AncestorType=Window}}"/>
-                <TextBlock Text="{Binding Name}" TextAlignment="Center" TextWrapping="Wrap" FontSize="11" Margin="0,4,0,0"/>
-            </StackPanel>
-        </DataTemplate>
+        <!-- A ContextMenu's submenu Popup chrome doesn't follow a Background
+             property or a SystemColors override reliably, so dark mode needs
+             an explicit MenuItem template too (covers both the top-level
+             "Beeld"/"Sorteren" items and their IsCheckable child items). -->
+        <Style x:Key="DarkMenuItemStyle" TargetType="MenuItem">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Grid>
+                            <Border x:Name="Bd" Background="#1E1E1E">
+                                <Grid Margin="2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="22"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" x:Name="CheckMark" Text="&#x2713;" Visibility="Collapsed"
+                                               Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <ContentPresenter Grid.Column="1" ContentSource="Header" VerticalAlignment="Center" Margin="4,6"/>
+                                    <Path Grid.Column="2" x:Name="Arrow" Data="M0,0 L4,4 L0,8 Z" Fill="White"
+                                          Margin="8,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                </Grid>
+                            </Border>
+                            <Popup x:Name="PART_Popup" Placement="Right" IsOpen="{TemplateBinding IsSubmenuOpen}"
+                                   AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+                                <Border Background="#1E1E1E" BorderBrush="#3A3A3A" BorderThickness="1">
+                                    <StackPanel IsItemsHost="True"/>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#3A3A3A"/>
+                            </Trigger>
+                            <Trigger Property="Role" Value="SubmenuHeader">
+                                <Setter TargetName="Arrow" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A GridViewColumnHeader's background is a hardcoded light gradient
+             that a SystemColors override never reaches, while its text color
+             DOES follow the SystemColors.ControlTextBrushKey override — so in
+             dark mode the header text turns white on an unchanged light
+             background and becomes invisible. Needs its own template too. -->
+        <Style x:Key="DarkGridViewHeaderStyle" TargetType="GridViewColumnHeader">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="GridViewColumnHeader">
+                        <Border Background="#1E1E1E" BorderBrush="#3A3A3A" BorderThickness="0,0,1,1" Padding="4,4">
+                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center" TextElement.Foreground="White"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- The default TabItem template ignores a plain Background/Foreground
+             property assignment for its unselected visual state, so dark mode
+             needs its own template rather than relying on those properties. -->
+        <Style x:Key="DarkTabItemStyle" TargetType="TabItem">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="Bd" Background="#0E0E0E" BorderBrush="#3A3A3A" BorderThickness="1,1,1,0" Padding="10,5" Margin="0,0,2,0">
+                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2A2A2A"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
     <Grid Margin="8">
         <Grid.RowDefinitions>
@@ -47,59 +112,109 @@
                        Foreground="Gray" FontSize="11" Margin="0,4,0,0"/>
         </StackPanel>
 
-        <TabControl x:Name="MainTabControl" Grid.Row="1" SelectionChanged="MainTabControl_SelectionChanged">
-            <TabItem x:Name="RecycleBinTab">
-                <Grid Margin="0,8,0,0">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-                    <ListView x:Name="RecycleBinListView" Grid.Row="0"
-                              PreviewMouseWheel="RecycleBinListView_PreviewMouseWheel">
-                        <ListView.ContextMenu>
-                            <ContextMenu x:Name="RecycleBinContextMenu">
-                                <MenuItem x:Name="ViewMenuItem">
-                                    <MenuItem x:Name="ViewDetailsMenuItem" IsCheckable="True" Click="ViewDetailsMenuItem_Click"/>
-                                    <MenuItem x:Name="ViewExtraLargeMenuItem" IsCheckable="True" Click="ViewExtraLargeMenuItem_Click"/>
-                                    <MenuItem x:Name="ViewLargeMenuItem" IsCheckable="True" Click="ViewLargeMenuItem_Click"/>
-                                    <MenuItem x:Name="ViewMediumMenuItem" IsCheckable="True" Click="ViewMediumMenuItem_Click"/>
-                                    <MenuItem x:Name="ViewSmallMenuItem" IsCheckable="True" Click="ViewSmallMenuItem_Click"/>
-                                </MenuItem>
-                            </ContextMenu>
-                        </ListView.ContextMenu>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <TabControl x:Name="MainTabControl" Grid.Column="0" SelectionChanged="MainTabControl_SelectionChanged">
+                <TabItem x:Name="RecycleBinTab">
+                    <Grid Margin="0,8,0,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid Grid.Row="0" PreviewMouseWheel="RecycleBinListView_PreviewMouseWheel">
+                            <Grid.ContextMenu>
+                                <ContextMenu x:Name="RecycleBinContextMenu">
+                                    <MenuItem x:Name="ViewMenuItem">
+                                        <MenuItem x:Name="ViewDetailsMenuItem" IsCheckable="True" Click="ViewDetailsMenuItem_Click"/>
+                                        <MenuItem x:Name="ViewExtraLargeMenuItem" IsCheckable="True" Click="ViewExtraLargeMenuItem_Click"/>
+                                        <MenuItem x:Name="ViewLargeMenuItem" IsCheckable="True" Click="ViewLargeMenuItem_Click"/>
+                                        <MenuItem x:Name="ViewMediumMenuItem" IsCheckable="True" Click="ViewMediumMenuItem_Click"/>
+                                        <MenuItem x:Name="ViewSmallMenuItem" IsCheckable="True" Click="ViewSmallMenuItem_Click"/>
+                                    </MenuItem>
+                                    <MenuItem x:Name="SortMenuItem">
+                                        <MenuItem x:Name="SortByNameMenuItem" IsCheckable="True" Click="SortByNameMenuItem_Click"/>
+                                        <MenuItem x:Name="SortByLocationMenuItem" IsCheckable="True" Click="SortByLocationMenuItem_Click"/>
+                                        <MenuItem x:Name="SortByDeletedAtMenuItem" IsCheckable="True" Click="SortByDeletedAtMenuItem_Click"/>
+                                        <MenuItem x:Name="SortBySizeMenuItem" IsCheckable="True" Click="SortBySizeMenuItem_Click"/>
+                                    </MenuItem>
+                                </ContextMenu>
+                            </Grid.ContextMenu>
+
+                            <ListView x:Name="RecycleBinListView">
+                                <ListView.View>
+                                    <GridView>
+                                        <GridViewColumn DisplayMemberBinding="{Binding Name}" Width="260"/>
+                                        <GridViewColumn DisplayMemberBinding="{Binding OriginalLocation}" Width="280"/>
+                                        <GridViewColumn DisplayMemberBinding="{Binding DeletedAt}" Width="170"/>
+                                        <GridViewColumn DisplayMemberBinding="{Binding Size}" Width="100"/>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+
+                            <ScrollViewer x:Name="RecycleBinIconsScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="RecycleBinIconsView">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Vertical" Margin="8" MaxWidth="140">
+                                                <TextBlock Text="&#xE8A5;" FontFamily="Segoe MDL2 Assets" HorizontalAlignment="Center"
+                                                           FontSize="{Binding RecycleIconSize, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                                <TextBlock Text="{Binding Name}" TextAlignment="Center" TextWrapping="Wrap" FontSize="11" Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                        <Button x:Name="RecycleBinRefreshButton" Grid.Row="1" HorizontalAlignment="Left"
+                                Padding="8,6" Margin="0,8,0,0" Click="RecycleBinRefreshButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="RecycleBinRefreshButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                </TabItem>
+                <TabItem x:Name="AppsTab">
+                    <ListView x:Name="AppsListView" SelectionMode="Extended"
+                              SelectionChanged="AppsListView_SelectionChanged">
+                        <ListView.View>
+                            <GridView>
+                                <GridViewColumn x:Name="IconColumn" Width="32">
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Image Width="20" Height="20"
+                                                   Source="{Binding Converter={StaticResource AppIconConverter}}"/>
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                                <GridViewColumn x:Name="NameColumn" DisplayMemberBinding="{Binding App.DisplayName}" Width="240"/>
+                                <GridViewColumn x:Name="StatusColumn" DisplayMemberBinding="{Binding Status}" Width="90"/>
+                                <GridViewColumn x:Name="InstallLocationColumn" DisplayMemberBinding="{Binding App.InstallLocation}" Width="260"/>
+                                <GridViewColumn x:Name="ShortcutColumn" DisplayMemberBinding="{Binding Shortcut.TargetPath}" Width="260"/>
+                                <GridViewColumn x:Name="ReasonColumn" DisplayMemberBinding="{Binding Reason}" Width="300"/>
+                            </GridView>
+                        </ListView.View>
                     </ListView>
-                    <Button x:Name="RecycleBinRefreshButton" Grid.Row="1" HorizontalAlignment="Left"
-                            Padding="8,6" Margin="0,8,0,0" Click="RecycleBinRefreshButton_Click">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="RecycleBinRefreshButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-                </Grid>
-            </TabItem>
-            <TabItem x:Name="AppsTab">
-                <ListView x:Name="AppsListView" SelectionMode="Extended"
-                          SelectionChanged="AppsListView_SelectionChanged">
-                    <ListView.View>
-                        <GridView>
-                            <GridViewColumn x:Name="IconColumn" Width="32">
-                                <GridViewColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <Image Width="20" Height="20"
-                                               Source="{Binding Converter={StaticResource AppIconConverter}}"/>
-                                    </DataTemplate>
-                                </GridViewColumn.CellTemplate>
-                            </GridViewColumn>
-                            <GridViewColumn x:Name="NameColumn" DisplayMemberBinding="{Binding App.DisplayName}" Width="240"/>
-                            <GridViewColumn x:Name="StatusColumn" DisplayMemberBinding="{Binding Status}" Width="90"/>
-                            <GridViewColumn x:Name="InstallLocationColumn" DisplayMemberBinding="{Binding App.InstallLocation}" Width="260"/>
-                            <GridViewColumn x:Name="ShortcutColumn" DisplayMemberBinding="{Binding Shortcut.TargetPath}" Width="260"/>
-                            <GridViewColumn x:Name="ReasonColumn" DisplayMemberBinding="{Binding Reason}" Width="300"/>
-                        </GridView>
-                    </ListView.View>
-                </ListView>
-            </TabItem>
-        </TabControl>
+                </TabItem>
+            </TabControl>
+
+            <Button x:Name="RefreshButton" Grid.Column="1" VerticalAlignment="Top" HorizontalAlignment="Right"
+                    Padding="8,6" Margin="6,0,0,0" Click="RefreshButton_Click">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="RefreshButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+        </Grid>
 
         <DockPanel Grid.Row="2" Margin="0,8,0,0">
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
@@ -121,12 +236,6 @@
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE81C;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
                         <TextBlock x:Name="DeletedAppsButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Button>
-                <Button x:Name="RefreshButton" Padding="8,6" Margin="0,0,6,0" Click="RefreshButton_Click">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="RefreshButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
                 <Button x:Name="UninstallButton" Padding="8,6" Margin="0,0,6,0" Click="UninstallButton_Click">

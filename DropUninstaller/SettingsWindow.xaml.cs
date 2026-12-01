@@ -149,7 +149,7 @@ public partial class SettingsWindow : Window
     {
         var dark = _settings.Theme == "dark";
 
-        App.ApplyThemeMode(_settings.Theme);
+        ThemeColors.Apply(Resources, dark);
 
         Background = dark ? System.Windows.Media.Brushes.Black : System.Windows.SystemColors.ControlBrush;
         Foreground = dark ? System.Windows.Media.Brushes.White : System.Windows.SystemColors.ControlTextBrush;

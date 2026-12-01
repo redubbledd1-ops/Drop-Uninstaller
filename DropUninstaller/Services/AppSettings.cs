@@ -29,6 +29,10 @@ public sealed class AppSettings
 
     public double RecycleBinIconSize { get; set; } = 48;
 
+    /// "Name", "OriginalLocation", "DeletedAt" or "Size".
+    public string RecycleBinSortBy { get; set; } = "DeletedAt";
+    public bool RecycleBinSortDescending { get; set; } = true;
+
     public static AppSettings Load()
     {
         try

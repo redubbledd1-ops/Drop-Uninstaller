@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private readonly List<InstalledApp> _apps = new();
     private readonly List<AppMatchResult> _results = new();
     private readonly AppSettings _settings = AppSettings.Load();
+    private List<RecycleBinItem> _recycleBinItems = new();
 
     public MainWindow()
     {
@@ -104,7 +105,7 @@ public partial class MainWindow : Window
         AppsTab.Header = t("Programma's", "Programs");
         RecycleBinTab.Header = t("Prullenbak", "Recycle Bin");
 
-        var detailsView = (GridView)FindResource("RecycleDetailsView");
+        var detailsView = (GridView)RecycleBinListView.View;
         detailsView.Columns[0].Header = t("Naam", "Name");
         detailsView.Columns[1].Header = t("Oorspronkelijke locatie", "Original location");
         detailsView.Columns[2].Header = t("Verwijderd op", "Deleted at");
@@ -117,6 +118,12 @@ public partial class MainWindow : Window
         ViewLargeMenuItem.Header = t("Grote pictogrammen", "Large icons");
         ViewMediumMenuItem.Header = t("Middelgrote pictogrammen", "Medium icons");
         ViewSmallMenuItem.Header = t("Kleine pictogrammen", "Small icons");
+
+        SortMenuItem.Header = t("Sorteren", "Sort by");
+        SortByNameMenuItem.Header = t("Naam", "Name");
+        SortByLocationMenuItem.Header = t("Oorspronkelijke locatie", "Original location");
+        SortByDeletedAtMenuItem.Header = t("Verwijderd op", "Deleted at");
+        SortBySizeMenuItem.Header = t("Grootte", "Size");
 
         OpenRecycleBinButtonText.Text = t("Prullenbak openen", "Open Recycle Bin");
         EmptyRecycleBinButtonText.Text = t("Prullenbak legen", "Empty Recycle Bin");
@@ -133,6 +140,7 @@ public partial class MainWindow : Window
 
         UpdateUninstallButtonLabel();
         UpdateToolbarTextVisibility();
+        UpdateSortMenuChecks();
     }
 
     private void AppsListView_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
@@ -152,6 +160,10 @@ public partial class MainWindow : Window
     private void ViewMediumMenuItem_Click(object sender, RoutedEventArgs e) => SetRecycleBinView("icons", 48);
     private void ViewSmallMenuItem_Click(object sender, RoutedEventArgs e) => SetRecycleBinView("icons", 32);
 
+    private const double RecycleIconMinSize = 24;
+    private const double RecycleIconMaxSize = 144;
+    private const double RecycleIconStep = 8;
+
     private void SetRecycleBinView(string mode, double iconSize)
     {
         _settings.RecycleBinViewMode = mode;
@@ -160,43 +172,65 @@ public partial class MainWindow : Window
         ApplyRecycleBinViewMode();
     }
 
-    /// Ctrl+scroll on the Recycle Bin list zooms the icon-view icon size,
-    /// switching into icon view first if the list was showing Details.
+    private void SortByNameMenuItem_Click(object sender, RoutedEventArgs e) => SetRecycleBinSort("Name");
+    private void SortByLocationMenuItem_Click(object sender, RoutedEventArgs e) => SetRecycleBinSort("OriginalLocation");
+    private void SortByDeletedAtMenuItem_Click(object sender, RoutedEventArgs e) => SetRecycleBinSort("DeletedAt");
+    private void SortBySizeMenuItem_Click(object sender, RoutedEventArgs e) => SetRecycleBinSort("Size");
+
+    private void SetRecycleBinSort(string field)
+    {
+        _settings.RecycleBinSortDescending = _settings.RecycleBinSortBy == field && !_settings.RecycleBinSortDescending;
+        _settings.RecycleBinSortBy = field;
+        _settings.Save();
+        UpdateSortMenuChecks();
+        BindRecycleBinItems();
+    }
+
+    private void UpdateSortMenuChecks()
+    {
+        SortByNameMenuItem.IsChecked = _settings.RecycleBinSortBy == "Name";
+        SortByLocationMenuItem.IsChecked = _settings.RecycleBinSortBy == "OriginalLocation";
+        SortByDeletedAtMenuItem.IsChecked = _settings.RecycleBinSortBy == "DeletedAt";
+        SortBySizeMenuItem.IsChecked = _settings.RecycleBinSortBy == "Size";
+    }
+
+    /// Ctrl+scroll on the Recycle Bin list zooms the icon-view icon size.
+    /// Scrolling further in from Details enters icon view; scrolling out
+    /// past the smallest icon size goes back to Details — so it's a single
+    /// continuous zoom gesture instead of a dead end at the smallest icons.
     private void RecycleBinListView_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (Keyboard.Modifiers != ModifierKeys.Control)
             return;
 
         e.Handled = true;
-        var newSize = Math.Clamp(_settings.RecycleBinIconSize + (e.Delta > 0 ? 8 : -8), 24, 144);
-        SetRecycleBinView("icons", newSize);
+
+        if (_settings.RecycleBinViewMode != "icons")
+        {
+            if (e.Delta > 0)
+                SetRecycleBinView("icons", RecycleIconMinSize);
+            return;
+        }
+
+        var newSize = _settings.RecycleBinIconSize + (e.Delta > 0 ? RecycleIconStep : -RecycleIconStep);
+        if (newSize < RecycleIconMinSize)
+            SetRecycleBinView("details", _settings.RecycleBinIconSize);
+        else
+            SetRecycleBinView("icons", Math.Min(newSize, RecycleIconMaxSize));
     }
 
-    /// Switches the Recycle Bin list between a column "Details" view and an
-    /// icon grid, so the full name/location/date/size columns don't have to
-    /// stay visible all the time — icon view just shows name under an icon.
+    /// Switches the Recycle Bin between a column "Details" list and an icon
+    /// grid — two separate controls (rather than reusing one ListView's
+    /// View/ItemTemplate) because toggling those live on a running ListView
+    /// could leave its item containers in a half-recycled state that fell
+    /// back to showing the item's raw ToString().
     private void ApplyRecycleBinViewMode()
     {
         RecycleIconSize = _settings.RecycleBinIconSize;
         var icons = _settings.RecycleBinViewMode == "icons";
 
-        if (icons)
-        {
-            RecycleBinListView.View = null;
-            RecycleBinListView.ItemTemplate = (DataTemplate)FindResource("RecycleIconsTemplate");
-            RecycleBinListView.ItemsPanel = (ItemsPanelTemplate)FindResource("RecycleIconsPanel");
-            // A WrapPanel inside a ScrollViewer only wraps if it isn't also
-            // allowed to scroll sideways — otherwise it lays every item out
-            // in one infinitely long row instead of filling the width first.
-            ScrollViewer.SetHorizontalScrollBarVisibility(RecycleBinListView, ScrollBarVisibility.Disabled);
-        }
-        else
-        {
-            RecycleBinListView.ItemTemplate = null;
-            RecycleBinListView.ItemsPanel = (ItemsPanelTemplate)FindResource("RecycleDetailsPanel");
-            RecycleBinListView.View = (GridView)FindResource("RecycleDetailsView");
-            ScrollViewer.SetHorizontalScrollBarVisibility(RecycleBinListView, ScrollBarVisibility.Auto);
-        }
+        RecycleBinListView.Visibility = icons ? Visibility.Collapsed : Visibility.Visible;
+        RecycleBinIconsScroll.Visibility = icons ? Visibility.Visible : Visibility.Collapsed;
 
         ViewDetailsMenuItem.IsChecked = !icons;
         ViewExtraLargeMenuItem.IsChecked = icons && _settings.RecycleBinIconSize >= 96;
@@ -209,13 +243,33 @@ public partial class MainWindow : Window
     {
         try
         {
-            RecycleBinListView.ItemsSource = RecycleBinContents.List();
+            _recycleBinItems = RecycleBinContents.List();
+            BindRecycleBinItems();
         }
         catch (Exception ex)
         {
             MessageBox.Show(this, AppLocalization.T($"Kon Prullenbak-inhoud niet lezen:\n{ex.Message}", $"Could not read Recycle Bin contents:\n{ex.Message}"),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    /// Sorting is on the Shell's pre-formatted display strings (the same
+    /// ones shown in the columns), not raw byte counts or timestamps — the
+    /// Recycle Bin COM API only hands back already-formatted text for these
+    /// columns, not the underlying values.
+    private void BindRecycleBinItems()
+    {
+        IOrderedEnumerable<RecycleBinItem> sorted = _settings.RecycleBinSortBy switch
+        {
+            "Name" => _recycleBinItems.OrderBy(i => i.Name),
+            "OriginalLocation" => _recycleBinItems.OrderBy(i => i.OriginalLocation),
+            "Size" => _recycleBinItems.OrderBy(i => i.Size),
+            _ => _recycleBinItems.OrderBy(i => i.DeletedAt)
+        };
+
+        var ordered = _settings.RecycleBinSortDescending ? sorted.Reverse().ToList() : sorted.ToList();
+        RecycleBinListView.ItemsSource = ordered;
+        RecycleBinIconsView.ItemsSource = ordered;
     }
 
     /// Applies "full black" dark mode directly on the controls that have
@@ -226,12 +280,11 @@ public partial class MainWindow : Window
     {
         var dark = _settings.Theme == "dark";
 
-        // Switches to .NET's built-in Fluent dark control templates, which is
-        // what actually makes TabItem headers, the Recycle Bin's right-click
-        // popup menu, and ListView selection/hover render dark — those pull
-        // their chrome from theme-specific resources that a SystemColors
-        // override never reached.
-        App.ApplyThemeMode(_settings.Theme);
+        ThemeColors.Apply(Resources, dark);
+        // A ContextMenu's submenu Popup doesn't reliably inherit resources
+        // through the Popup boundary from the window's logical tree, so the
+        // same override is applied directly on the menu's own Resources too.
+        ThemeColors.Apply(RecycleBinContextMenu.Resources, dark);
 
         Background = dark ? System.Windows.Media.Brushes.Black : System.Windows.SystemColors.ControlBrush;
         Foreground = dark ? System.Windows.Media.Brushes.White : System.Windows.SystemColors.ControlTextBrush;
@@ -254,16 +307,31 @@ public partial class MainWindow : Window
         foreach (var button in new ContentControl[]
                  {
                      OpenRecycleBinButton, EmptyRecycleBinButton, DeletedAppsButton,
-                     RefreshButton, UninstallButton, SettingsButton, RecycleBinRefreshButton,
-                     AppsTab, RecycleBinTab
+                     RefreshButton, UninstallButton, SettingsButton, RecycleBinRefreshButton
                  })
         {
             button.Background = controlBg;
             button.Foreground = controlFg;
         }
 
+        var darkTabStyle = dark ? (Style)FindResource("DarkTabItemStyle") : null;
+        AppsTab.Style = darkTabStyle;
+        RecycleBinTab.Style = darkTabStyle;
+
+        var darkHeaderStyle = dark ? (Style)FindResource("DarkGridViewHeaderStyle") : null;
+        ((GridView)AppsListView.View).ColumnHeaderContainerStyle = darkHeaderStyle;
+        ((GridView)RecycleBinListView.View).ColumnHeaderContainerStyle = darkHeaderStyle;
+
         RecycleBinContextMenu.Background = controlBg;
         RecycleBinContextMenu.Foreground = controlFg;
+
+        // Registering the style under the MenuItem type key makes it the
+        // implicit style for every MenuItem resolved through this menu's
+        // resource scope, top-level and nested submenu items alike.
+        if (dark)
+            RecycleBinContextMenu.Resources[typeof(MenuItem)] = FindResource("DarkMenuItemStyle");
+        else
+            RecycleBinContextMenu.Resources.Remove(typeof(MenuItem));
     }
 
     private void Window_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateToolbarTextVisibility();
