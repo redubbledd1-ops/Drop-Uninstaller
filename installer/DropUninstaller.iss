@@ -7,7 +7,10 @@
 #define MyAppVersion "1.44.0"
 #define MyAppPublisher "redubbledd1-ops"
 #define MyAppExeName "DropUninstaller.exe"
-#define MyPublishDir "..\DropUninstaller\bin\Release\publish-v144"
+; Stable, not version-suffixed — a hand-maintained "publish-vNNN" name is
+; exactly what went stale and shipped a mismatched installer before (release
+; automation bumped MyAppVersion but not this folder name).
+#define MyPublishDir "..\DropUninstaller\bin\Release\publish"
 #define MyIconFile "..\DropUninstaller\Assets\app.ico"
 
 [Setup]

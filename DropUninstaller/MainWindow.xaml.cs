@@ -245,6 +245,18 @@ public partial class MainWindow : Window
         OpenAppMenuItem_Click(sender, e);
     }
 
+    /// Delete key uninstalls the selected app(s), same as the "Verwijder"
+    /// context menu entry/toolbar button — does nothing when nothing is
+    /// selected, same as those.
+    private void AppsListView_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Delete)
+            return;
+
+        e.Handled = true;
+        UninstallButton_Click(sender, e);
+    }
+
     private static T? FindAncestor<T>(DependencyObject? node) where T : DependencyObject
     {
         while (node is not null)
@@ -1412,11 +1424,7 @@ public partial class MainWindow : Window
     {
         var selected = AppsListView.SelectedItems.Cast<AppMatchResult>().ToList();
         if (selected.Count == 0)
-        {
-            MessageBox.Show(this, AppLocalization.T("Selecteer eerst een app.", "Select an app first."), "Drop Uninstaller",
-                MessageBoxButton.OK, MessageBoxImage.Information);
             return;
-        }
 
         foreach (var app in selected)
             TryUninstall(app);

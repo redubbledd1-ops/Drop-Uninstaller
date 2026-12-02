@@ -12,7 +12,7 @@ public static class FileTypeIcon
         var ext = Path.GetExtension(name).ToLowerInvariant();
 
         if (ext.Length == 0)
-            return string.IsNullOrEmpty(path) || Directory.Exists(path) ? "" : "";
+            return string.IsNullOrEmpty(path) || Directory.Exists(path) ? "" : "";
 
         return ext switch
         {
