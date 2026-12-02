@@ -1293,16 +1293,32 @@ public partial class MainWindow : Window
             return;
 
         var errors = new List<string>();
-        foreach (var dropped in droppedPaths)
+        for (var i = 0; i < droppedPaths.Count; i++)
         {
-            try
+            var dropped = droppedPaths[i];
+            var target = displayPaths[i];
+            // The dialog above names and promises to delete `target` (the
+            // shortcut's resolved program, when `dropped` was a .lnk) — so
+            // that's what has to go, not just the shortcut that pointed at
+            // it, or "delete anyway" silently leaves the actual program in
+            // place and only trashes the shortcut. When they're the same
+            // path (a plain .exe was dropped, no shortcut involved), this is
+            // just the one file.
+            var toDelete = string.Equals(dropped, target, StringComparison.OrdinalIgnoreCase)
+                ? new[] { target }
+                : new[] { target, dropped };
+
+            foreach (var path in toDelete)
             {
-                FileRecycler.RecycleToBin(dropped);
-                DeletionHistory.Record(Path.GetFileName(dropped.TrimEnd('\\')), DeletionKind.File, _settings, dropped);
-            }
-            catch (Exception ex)
-            {
-                errors.Add($"{Path.GetFileName(dropped.TrimEnd('\\'))}: {ex.Message}");
+                try
+                {
+                    FileRecycler.RecycleToBin(path);
+                    DeletionHistory.Record(Path.GetFileName(path.TrimEnd('\\')), DeletionKind.File, _settings, path);
+                }
+                catch (Exception ex)
+                {
+                    errors.Add($"{Path.GetFileName(path.TrimEnd('\\'))}: {ex.Message}");
+                }
             }
         }
 
