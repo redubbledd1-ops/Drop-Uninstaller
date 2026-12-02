@@ -13,6 +13,8 @@
         AllowDrop="True" DragOver="DropZone_DragOver" Drop="DropZone_Drop">
     <Window.Resources>
         <conv:AppIconConverter x:Key="AppIconConverter"/>
+        <conv:AppDisplayNameConverter x:Key="AppDisplayNameConverter"/>
+        <conv:IconCellWidthConverter x:Key="IconCellWidthConverter"/>
 
         <!-- A ContextMenu's submenu Popup chrome doesn't follow a Background
              property or a SystemColors override reliably, so dark mode needs
@@ -477,6 +479,8 @@
                                 <MenuItem x:Name="RestoreSelectedMenuItem" Click="RestoreSelectedMenuItem_Click"/>
                                 <MenuItem x:Name="DeleteSelectedMenuItem" Click="DeleteSelectedMenuItem_Click"/>
                                 <Separator/>
+                                <MenuItem x:Name="RecycleBinPropertiesMenuItem" Click="RecycleBinPropertiesMenuItem_Click"/>
+                                <Separator/>
                                 <MenuItem x:Name="ViewMenuItem">
                                     <MenuItem x:Name="ViewDetailsMenuItem" IsCheckable="True" Click="ViewDetailsMenuItem_Click"/>
                                     <MenuItem x:Name="ViewExtraLargeMenuItem" IsCheckable="True" Click="ViewExtraLargeMenuItem_Click"/>
@@ -529,7 +533,8 @@
                                 </ListBox.ItemsPanel>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <StackPanel Orientation="Vertical" Margin="8" Width="140">
+                                        <StackPanel Orientation="Vertical" Margin="8"
+                                                     Width="{Binding RecycleIconSize, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IconCellWidthConverter}}">
                                             <TextBlock Text="{Binding IconGlyph}" FontFamily="Segoe MDL2 Assets" HorizontalAlignment="Center"
                                                        FontSize="{Binding RecycleIconSize, RelativeSource={RelativeSource AncestorType=Window}}"/>
                                             <TextBlock Text="{Binding Name}" TextAlignment="Center" TextWrapping="Wrap" FontSize="11" Margin="0,4,0,0"/>
@@ -568,7 +573,8 @@
                             </StackPanel>
                         </Grid>
                     <ListView x:Name="AppsListView" Grid.Row="1" SelectionMode="Extended"
-                              SelectionChanged="AppsListView_SelectionChanged">
+                              SelectionChanged="AppsListView_SelectionChanged"
+                              MouseDoubleClick="AppsListView_MouseDoubleClick">
                         <ListView.ContextMenu>
                             <ContextMenu x:Name="AppsContextMenu" Opened="AppsContextMenu_Opened">
                                 <MenuItem x:Name="CreateDesktopShortcutMenuItem" Click="CreateDesktopShortcutMenuItem_Click"/>
@@ -577,6 +583,8 @@
                                 <MenuItem x:Name="OpenAppLocationMenuItem" Click="OpenAppLocationMenuItem_Click"/>
                                 <Separator/>
                                 <MenuItem x:Name="DeleteAppMenuItem" Click="DeleteAppMenuItem_Click"/>
+                                <Separator/>
+                                <MenuItem x:Name="AppPropertiesMenuItem" Click="AppPropertiesMenuItem_Click"/>
                             </ContextMenu>
                         </ListView.ContextMenu>
                         <ListView.View>
@@ -589,7 +597,13 @@
                                         </DataTemplate>
                                     </GridViewColumn.CellTemplate>
                                 </GridViewColumn>
-                                <GridViewColumn x:Name="NameColumn" DisplayMemberBinding="{Binding App.DisplayName}" Width="240"/>
+                                <GridViewColumn x:Name="NameColumn" Width="240">
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Converter={StaticResource AppDisplayNameConverter}}"/>
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
                                 <GridViewColumn x:Name="StatusColumn" DisplayMemberBinding="{Binding Status}" Width="90"/>
                                 <GridViewColumn x:Name="InstallLocationColumn" DisplayMemberBinding="{Binding App.InstallLocation}" Width="260"/>
                                 <GridViewColumn x:Name="ShortcutColumn" DisplayMemberBinding="{Binding Shortcut.TargetPath}" Width="260"/>
@@ -606,6 +620,8 @@
                                 <MenuItem x:Name="CopyDeletedNameMenuItem" Click="CopyDeletedNameMenuItem_Click"/>
                                 <MenuItem x:Name="CopyDeletedOldPathMenuItem" Click="CopyDeletedOldPathMenuItem_Click"/>
                                 <MenuItem x:Name="OpenDeletedOldPathMenuItem" Click="OpenDeletedOldPathMenuItem_Click"/>
+                                <Separator/>
+                                <MenuItem x:Name="DeletedAppsPropertiesMenuItem" Click="DeletedAppsPropertiesMenuItem_Click"/>
                                 <Separator/>
                                 <MenuItem x:Name="DeletedAppsSortMenuItem">
                                     <MenuItem x:Name="SortByDeletedAtTypeMenuItem" IsCheckable="True" Click="SortByDeletedAtTypeMenuItem_Click"/>

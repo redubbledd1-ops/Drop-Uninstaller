@@ -19,7 +19,10 @@ public partial class SettingsWindow : Window
 
         PreviewKeyDown += (_, e) =>
         {
-            if (e.Key == Key.Enter)
+            // Every setting already saves itself the moment it's changed
+            // (see each *_Changed handler below) — Escape just needs to
+            // close the window, same as Enter.
+            if (e.Key is Key.Enter or Key.Escape)
                 Close();
         };
 
@@ -44,6 +47,7 @@ public partial class SettingsWindow : Window
         InstantDeleteCheckBox.IsChecked = _settings.InstantDeleteNonPrograms;
         InstantUninstallCheckBox.IsChecked = _settings.InstantUninstall;
         ContextMenuUninstallCheckBox.IsChecked = _settings.ContextMenuUninstall;
+        ShowFileExtensionsCheckBox.IsChecked = _settings.ShowFileExtensions;
         LanguageComboBox.SelectedItem = _settings.Language switch
         {
             "nl" => LanguageDutchItem,
@@ -102,6 +106,12 @@ public partial class SettingsWindow : Window
             "Voegt een optie toe aan het rechtermuisklik-menu van .exe-bestanden en snelkoppelingen om ze direct met Drop Uninstaller te uninstallen.",
             "Adds an option to the right-click menu of .exe files and shortcuts to uninstall them directly with Drop Uninstaller.");
 
+        ShowFileExtensionsCheckBox.Content = t("Bestandsextensie tonen bij programmanamen",
+            "Show file extension on program names");
+        ShowFileExtensionsHint.Text = t(
+            "Toont de extensie van het gekoppelde .exe-bestand of snelkoppeling achter de naam in de lijst Applicaties, bijvoorbeeld \"Google Chrome.exe\" in plaats van \"Google Chrome\".",
+            "Shows the extension of the linked .exe file or shortcut after the name in the Applications list, e.g. \"Google Chrome.exe\" instead of \"Google Chrome\".");
+
         LanguageLabel.Text = t("Taal", "Language");
         LanguageAutoItem.Content = t("Automatisch herkennen (standaard Engels, herkent Nederlands)",
             "Automatic detection (defaults to English, recognizes Dutch)");
@@ -156,6 +166,12 @@ public partial class SettingsWindow : Window
         ContextMenuIntegration.SetEnabled(_settings.ContextMenuUninstall);
     }
 
+    private void ShowFileExtensionsCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        _settings.ShowFileExtensions = ShowFileExtensionsCheckBox.IsChecked == true;
+        _settings.Save();
+    }
+
     private void LanguageComboBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         if (!_loaded || LanguageComboBox.SelectedItem is not System.Windows.Controls.ComboBoxItem item)
@@ -196,7 +212,7 @@ public partial class SettingsWindow : Window
         Foreground = dark ? System.Windows.Media.Brushes.White : System.Windows.Media.Brushes.Black;
 
         var controlFg = Foreground;
-        foreach (var checkBox in new ContentControl[] { InstantDeleteCheckBox, InstantUninstallCheckBox, ContextMenuUninstallCheckBox })
+        foreach (var checkBox in new ContentControl[] { InstantDeleteCheckBox, InstantUninstallCheckBox, ContextMenuUninstallCheckBox, ShowFileExtensionsCheckBox })
             checkBox.Foreground = controlFg;
 
         // Button's keyboard-focus/pressed chrome and ScrollBar's track/thumb

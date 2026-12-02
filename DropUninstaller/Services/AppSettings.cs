@@ -45,6 +45,11 @@ public sealed class AppSettings
     public string DeletedAppsSortBy { get; set; } = "DeletedAt";
     public bool DeletedAppsSortDescending { get; set; } = true;
 
+    /// Appends the resolved .exe/shortcut's file extension after the app's
+    /// display name in the Apps list (e.g. "Google Chrome.exe"), off by
+    /// default to match the app's existing plain-name look.
+    public bool ShowFileExtensions { get; set; }
+
     public static AppSettings Load()
     {
         try

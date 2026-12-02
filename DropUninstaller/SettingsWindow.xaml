@@ -2,7 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Name="Root"
-        Title="Instellingen" Height="600" Width="440"
+        Title="Instellingen" SizeToContent="Height" Width="440"
+        MaxHeight="{x:Static SystemParameters.MaximizedPrimaryScreenHeight}"
         WindowStartupLocation="CenterOwner" ResizeMode="NoResize">
     <Window.Resources>
         <!-- ComboBox's Fluent-theme default template is hardcoded light,
@@ -245,6 +246,12 @@
                   Margin="0,20,0,0"
                   Checked="ContextMenuUninstallCheckBox_Changed" Unchecked="ContextMenuUninstallCheckBox_Changed"/>
         <TextBlock x:Name="ContextMenuUninstallHint"
+                   TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,8,0,0"/>
+
+        <CheckBox x:Name="ShowFileExtensionsCheckBox"
+                  Margin="0,20,0,0"
+                  Checked="ShowFileExtensionsCheckBox_Changed" Unchecked="ShowFileExtensionsCheckBox_Changed"/>
+        <TextBlock x:Name="ShowFileExtensionsHint"
                    TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,8,0,0"/>
 
         <TextBlock x:Name="LanguageLabel" Margin="0,20,0,4"/>

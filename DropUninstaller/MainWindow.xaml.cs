@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using System.Threading.Tasks;
 using DropUninstaller.Models;
@@ -37,6 +38,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         AppLocalization.Apply(_settings.Language);
+        AppDisplayOptions.Apply(_settings.ShowFileExtensions);
 
         InitializeComponent();
         ApplyLanguageTexts();
@@ -177,6 +179,7 @@ public partial class MainWindow : Window
         CopyDeletedNameMenuItem.Header = t("Kopieer naam", "Copy name");
         CopyDeletedOldPathMenuItem.Header = t("Kopieer oud adres", "Copy old address");
         OpenDeletedOldPathMenuItem.Header = t("Open oud adres", "Open old address");
+        DeletedAppsPropertiesMenuItem.Header = t("Eigenschappen", "Properties");
 
         DeletedAppsSortMenuItem.Header = t("Sorteren", "Sort by");
         SortByDeletedAtTypeMenuItem.Header = t("Type", "Type");
@@ -190,12 +193,14 @@ public partial class MainWindow : Window
 
         RestoreSelectedMenuItem.Header = t("Terugzetten", "Restore");
         DeleteSelectedMenuItem.Header = t("Verwijderen", "Delete");
+        RecycleBinPropertiesMenuItem.Header = t("Eigenschappen", "Properties");
 
         CreateDesktopShortcutMenuItem.Header = t("Snelkoppeling Bureaublad", "Create Desktop Shortcut");
         OpenAppMenuItem.Header = t("Open", "Open");
         CopyAppAddressMenuItem.Header = t("Kopieer adres", "Copy address");
         OpenAppLocationMenuItem.Header = t("Open locatie", "Open location");
         DeleteAppMenuItem.Header = t("Verwijder", "Delete");
+        AppPropertiesMenuItem.Header = t("Eigenschappen", "Properties");
 
         ViewMenuItem.Header = t("Beeld", "View");
         ViewDetailsMenuItem.Header = t("Details", "Details");
@@ -227,6 +232,30 @@ public partial class MainWindow : Window
 
     private void AppsListView_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
         UpdateUninstallButtonLabel();
+
+    /// Double-clicking a row opens it, same as the context menu's "Open" —
+    /// only when the click actually landed on a row (not empty space below
+    /// the last item or the column header), so it can't fire with a stale
+    /// selection left over from before.
+    private void AppsListView_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject) is null)
+            return;
+
+        OpenAppMenuItem_Click(sender, e);
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? node) where T : DependencyObject
+    {
+        while (node is not null)
+        {
+            if (node is T match)
+                return match;
+            node = VisualTreeHelper.GetParent(node);
+        }
+
+        return null;
+    }
 
     /// SelectionChanged is a bubbling event, so this handler also receives
     /// it from every list inside the tabs. Without this check, selecting a
@@ -364,17 +393,31 @@ public partial class MainWindow : Window
         ViewSmallMenuItem.IsChecked = icons && _settings.RecycleBinIconSize < 48;
     }
 
-    private void RefreshRecycleBinList()
+    private bool _recycleBinRefreshInProgress;
+
+    /// Reads the Recycle Bin via Shell.Application COM on a dedicated STA
+    /// background thread (see StaTask) so switching to or auto-refreshing
+    /// this tab never freezes the window while the Shell enumerates it — the
+    /// tab's own UI is already on screen by the time this returns.
+    private async void RefreshRecycleBinList()
     {
+        if (_recycleBinRefreshInProgress)
+            return;
+
+        _recycleBinRefreshInProgress = true;
         try
         {
-            _recycleBinItems = RecycleBinContents.List();
+            _recycleBinItems = await StaTask.Run(RecycleBinContents.List);
             BindRecycleBinItems();
         }
         catch (Exception ex)
         {
             MessageBox.Show(this, AppLocalization.T($"Kon Prullenbak-inhoud niet lezen:\n{ex.Message}", $"Could not read Recycle Bin contents:\n{ex.Message}"),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            _recycleBinRefreshInProgress = false;
         }
     }
 
@@ -492,9 +535,11 @@ public partial class MainWindow : Window
 
     private void RecycleBinContextMenu_Opened(object sender, RoutedEventArgs e)
     {
-        var hasSelection = GetSelectedRecycleBinItems().Count > 0;
+        var selected = GetSelectedRecycleBinItems();
+        var hasSelection = selected.Count > 0;
         RestoreSelectedMenuItem.IsEnabled = hasSelection;
         DeleteSelectedMenuItem.IsEnabled = hasSelection;
+        RecycleBinPropertiesMenuItem.IsEnabled = selected.Count == 1;
     }
 
     private void RestoreSelectedMenuItem_Click(object sender, RoutedEventArgs e)
@@ -508,6 +553,13 @@ public partial class MainWindow : Window
     }
 
     private void DeleteSelectedMenuItem_Click(object sender, RoutedEventArgs e) => DeleteSelectedRecycleBinItems();
+
+    private void RecycleBinPropertiesMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = GetSelectedRecycleBinItems().FirstOrDefault();
+        if (selected is not null)
+            ShowProperties(selected.Path);
+    }
 
     private void RecycleBinList_KeyDown(object sender, KeyEventArgs e)
     {
@@ -934,27 +986,45 @@ public partial class MainWindow : Window
     private static string ComputeDeletedAppsSignature(List<DeletedAppsRow> rows) =>
         string.Join('\u0001', rows.Select(r => $"{r.Kind}|{r.Name}|{r.DeletedAt}|{r.OriginalPath}"));
 
+    private bool _deletedAppsRefreshInProgress;
+
     /// Populates the "Verwijderd" tab from the deletion history — called
     /// whenever that tab becomes active, so it always reflects anything
     /// deleted since the window opened, not just what was there at startup.
     /// Like Rescan()/BindRecycleBinItems(), it skips the rebind entirely
     /// (so selection/scroll are never disturbed) when the history hasn't
     /// actually changed since last time — otherwise every auto-refresh
-    /// tick would re-read and re-bind the history file for nothing.
-    private void RefreshDeletedAppsList()
+    /// tick would re-read and re-bind the history file for nothing. Reads
+    /// and parses the history file on a background thread (plain file I/O,
+    /// no STA/COM constraint) so this tab's own UI is already on screen
+    /// before the read completes — see RefreshRecycleBinList for the same
+    /// pattern where a COM dependency forces a dedicated STA thread instead.
+    private async void RefreshDeletedAppsList()
     {
-        var rows = DeletionHistory.LoadPruned(_settings)
-            .Select(entry => new DeletedAppsRow
-            {
-                Kind = entry.Kind == DeletionKind.Program
-                    ? AppLocalization.T("Programma", "Program")
-                    : AppLocalization.T("Bestand", "File"),
-                Name = entry.Name,
-                DeletedAt = entry.DeletedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
-                DeletedAtUtc = entry.DeletedAtUtc,
-                OriginalPath = entry.OriginalPath
-            })
-            .ToList();
+        if (_deletedAppsRefreshInProgress)
+            return;
+
+        _deletedAppsRefreshInProgress = true;
+        List<DeletedAppsRow> rows;
+        try
+        {
+            rows = await Task.Run(() => DeletionHistory.LoadPruned(_settings)
+                .Select(entry => new DeletedAppsRow
+                {
+                    Kind = entry.Kind == DeletionKind.Program
+                        ? AppLocalization.T("Programma", "Program")
+                        : AppLocalization.T("Bestand", "File"),
+                    Name = entry.Name,
+                    DeletedAt = entry.DeletedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
+                    DeletedAtUtc = entry.DeletedAtUtc,
+                    OriginalPath = entry.OriginalPath
+                })
+                .ToList());
+        }
+        finally
+        {
+            _deletedAppsRefreshInProgress = false;
+        }
 
         IOrderedEnumerable<DeletedAppsRow> sorted = _settings.DeletedAppsSortBy switch
         {
@@ -1325,8 +1395,16 @@ public partial class MainWindow : Window
         new SettingsWindow(_settings) { Owner = this }.ShowDialog();
 
         AppLocalization.Apply(_settings.Language);
+        AppDisplayOptions.Apply(_settings.ShowFileExtensions);
         ApplyLanguageTexts();
         ApplyTheme();
+
+        // Rescan() otherwise skips the rebind when nothing in the scan
+        // results changed — ShowFileExtensions only affects how the Name
+        // column's converter renders, not the signature, so it needs a
+        // forced rebind to actually show up without waiting for the next
+        // real change.
+        _lastResultsSignature = null;
         Rescan();
     }
 
@@ -1492,6 +1570,7 @@ public partial class MainWindow : Window
         OpenAppLocationMenuItem.Visibility = isAppx ? Visibility.Collapsed : Visibility.Visible;
         OpenAppLocationMenuItem.IsEnabled = hasPath && !isAppx;
         DeleteAppMenuItem.IsEnabled = hasSelection;
+        AppPropertiesMenuItem.IsEnabled = hasPath;
     }
 
     private void CreateDesktopShortcutMenuItem_Click(object sender, RoutedEventArgs e)
@@ -1566,6 +1645,30 @@ public partial class MainWindow : Window
 
     private void DeleteAppMenuItem_Click(object sender, RoutedEventArgs e) => UninstallButton_Click(sender, e);
 
+    private void AppPropertiesMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = AppsListView.SelectedItems.Cast<AppMatchResult>().FirstOrDefault();
+        if (selected is null)
+            return;
+
+        ShowProperties(GetAppPath(selected));
+    }
+
+    /// Opens the native Windows "Properties" dialog for a path, or a short
+    /// error if the item no longer exists on disk — used by every "Eigenschappen"
+    /// menu item (Apps, Recycle Bin, Verwijderd).
+    private void ShowProperties(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !(File.Exists(path) || Directory.Exists(path)))
+        {
+            MessageBox.Show(this, AppLocalization.T("Dit item bestaat niet meer op deze locatie.", "This item no longer exists at this location."),
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        ShellProperties.Show(new WindowInteropHelper(this).Handle, path);
+    }
+
     /// Opens Explorer selecting the given file/folder if it still exists,
     /// otherwise walks up to the nearest existing ancestor folder and opens
     /// that instead — used for "Open locatie"/"Open oud adres" where the
@@ -1609,6 +1712,7 @@ public partial class MainWindow : Window
         CopyDeletedNameMenuItem.IsEnabled = hasSelection;
         CopyDeletedOldPathMenuItem.IsEnabled = hasPath;
         OpenDeletedOldPathMenuItem.IsEnabled = hasPath;
+        DeletedAppsPropertiesMenuItem.IsEnabled = hasPath;
     }
 
     private void CopyDeletedNameMenuItem_Click(object sender, RoutedEventArgs e)
@@ -1623,6 +1727,13 @@ public partial class MainWindow : Window
         var selected = DeletedAppsListView.SelectedItems.Cast<DeletedAppsRow>().FirstOrDefault();
         if (selected is not null && !string.IsNullOrWhiteSpace(selected.OriginalPath))
             Clipboard.SetText(selected.OriginalPath);
+    }
+
+    private void DeletedAppsPropertiesMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = DeletedAppsListView.SelectedItems.Cast<DeletedAppsRow>().FirstOrDefault();
+        if (selected is not null)
+            ShowProperties(selected.OriginalPath);
     }
 
     private void OpenDeletedOldPathMenuItem_Click(object sender, RoutedEventArgs e)
