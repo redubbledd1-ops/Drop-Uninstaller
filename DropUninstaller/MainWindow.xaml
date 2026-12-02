@@ -574,7 +574,8 @@
                         </Grid>
                     <ListView x:Name="AppsListView" Grid.Row="1" SelectionMode="Extended"
                               SelectionChanged="AppsListView_SelectionChanged"
-                              MouseDoubleClick="AppsListView_MouseDoubleClick">
+                              MouseDoubleClick="AppsListView_MouseDoubleClick"
+                              KeyDown="AppsListView_KeyDown">
                         <ListView.ContextMenu>
                             <ContextMenu x:Name="AppsContextMenu" Opened="AppsContextMenu_Opened">
                                 <MenuItem x:Name="CreateDesktopShortcutMenuItem" Click="CreateDesktopShortcutMenuItem_Click"/>
