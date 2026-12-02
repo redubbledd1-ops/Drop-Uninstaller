@@ -92,7 +92,7 @@ public partial class MainWindow : Window
         // the registry/Start Menu scan at all — skip it so a simple delete
         // stays instant instead of paying for a full rescan first.
         var needsAppList = arg is null || LooksLikeProgram(arg);
-        if (needsAppList)
+        if (needsAppList && arg is null)
             Rescan();
 
         if (arg is null)
@@ -113,6 +113,15 @@ public partial class MainWindow : Window
             // the chosen task's checked state — no window ever shows.
             var enabled = arg == "/setcontextmenu=1";
             Loaded += (_, _) => { ContextMenuIntegration.SetEnabled(enabled); Close(); };
+        }
+        else if (arg is not null && needsAppList)
+        {
+            // This drop looks like a program, so matching it needs `_apps`
+            // populated first — Rescan() runs in the background (see its own
+            // comment), so without waiting for it here every quick drop-onto-
+            // icon used to see an empty app list and come back "unmatched",
+            // no matter what was actually installed.
+            Loaded += async (_, _) => { await RescanAsync(); ResolveAndUninstall(arg); Close(); };
         }
         else if (arg is not null)
             Loaded += (_, _) => { ResolveAndUninstall(arg); Close(); };
@@ -827,7 +836,13 @@ public partial class MainWindow : Window
     /// which is what made auto-refresh feel laggy. A re-entrancy guard skips
     /// a tick if the previous scan is still running, so a short auto-refresh
     /// interval can't pile up overlapping scans.
-    private async void Rescan()
+    private async void Rescan() => await RescanAsync();
+
+    /// Awaitable form of Rescan, for the one caller that actually needs to
+    /// know the scan has finished before going on: a quick drop-onto-icon
+    /// match needs `_apps` populated first, or it always comes back
+    /// unmatched (see the constructor).
+    private async Task RescanAsync()
     {
         if (_rescanInProgress)
             return;
