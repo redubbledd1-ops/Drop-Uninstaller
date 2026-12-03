@@ -144,7 +144,45 @@ public partial class SettingsWindow : Window
         AutoRefresh30Item.Content = t("Elke 30 seconden", "Every 30 seconds");
         AutoRefresh60Item.Content = t("Elke 60 seconden", "Every 60 seconds");
 
+        AutoDeleteLabel.Text = t("Prullenbak automatisch opruimen", "Auto-clean the Recycle Bin");
+        AutoDeleteButton.Content = t("Auto delete instellen…", "Configure auto delete…");
+        AutoDeleteHint.Text = AutoDeleteSummary();
+
         CloseButton.Content = t("Sluiten", "Close");
+    }
+
+    private string AutoDeleteSummary()
+    {
+        var t = AppLocalization.T;
+        var parts = new System.Collections.Generic.List<string>();
+
+        if (_settings.AutoDeleteByAge)
+        {
+            var unit = _settings.AutoDeleteAgeUnit switch
+            {
+                "hours" => t("uur", "hours"),
+                "weeks" => t("weken", "weeks"),
+                "months" => t("maanden", "months"),
+                _ => t("dagen", "days")
+            };
+            parts.Add(t($"ouder dan {_settings.AutoDeleteAgeValue} {unit}", $"older than {_settings.AutoDeleteAgeValue} {unit}"));
+        }
+
+        if (_settings.AutoDeleteBySize)
+        {
+            parts.Add(t($"boven {_settings.AutoDeleteMaxSizeValue} {_settings.AutoDeleteMaxSizeUnit} (oudste eerst)",
+                $"over {_settings.AutoDeleteMaxSizeValue} {_settings.AutoDeleteMaxSizeUnit} (oldest first)"));
+        }
+
+        return parts.Count == 0
+            ? t("Uit.", "Off.")
+            : t("Aan: ", "On: ") + string.Join(t(" en ", " and "), parts) + ".";
+    }
+
+    private void AutoDeleteButton_Click(object sender, RoutedEventArgs e)
+    {
+        new AutoDeleteWindow(_settings, Resources) { Owner = this }.ShowDialog();
+        AutoDeleteHint.Text = AutoDeleteSummary();
     }
 
     private void InstantDeleteCheckBox_Changed(object sender, RoutedEventArgs e)
@@ -219,11 +257,14 @@ public partial class SettingsWindow : Window
         // are both baked-in Fluent visual states (the focus state in
         // particular draws the system accent blue), same as elsewhere in
         // the app — both need a real template swap, not a color override.
-        CloseButton.Style = dark ? (Style)FindResource("DarkButtonStyle") : null;
-        CloseButton.Background = dark
-            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(24, 24, 24))
-            : System.Windows.SystemColors.ControlBrush;
-        CloseButton.Foreground = controlFg;
+        foreach (var button in new[] { CloseButton, AutoDeleteButton })
+        {
+            button.Style = dark ? (Style)FindResource("DarkButtonStyle") : null;
+            button.Background = dark
+                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(24, 24, 24))
+                : System.Windows.SystemColors.ControlBrush;
+            button.Foreground = controlFg;
+        }
         if (dark)
             RootScrollViewer.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = FindResource("DarkScrollBarStyle");
         else

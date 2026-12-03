@@ -46,6 +46,8 @@ public partial class MainWindow : Window
 
         MarqueeSelection.Attach(RecycleBinDetailsHost, RecycleBinListView);
         MarqueeSelection.Attach(RecycleBinIconsHost, RecycleBinIconsView);
+        AttachRecycleBinDrag(RecycleBinListView);
+        AttachRecycleBinDrag(RecycleBinIconsView);
 
         // Ticks every second and only actually refreshes once that many
         // seconds have passed — lets the configured interval (Settings,
@@ -139,6 +141,10 @@ public partial class MainWindow : Window
             // Same reasoning as the context-menu sync above: only a normal
             // launch (no drop-to-delete argument) should ever show this.
             CheckForUpdatesOnStartup();
+
+            StartAutoDelete();
+            CleanLegacyHistory();
+            _ = Task.Run(RecycleBinDrag.CleanStale);
         }
 
         ApplyRecycleBinViewMode();
@@ -284,6 +290,76 @@ public partial class MainWindow : Window
     /// ItemsSource) and thereby wiped the selection that had just been made.
     private readonly DispatcherTimer _autoRefreshTimer;
     private int _autoRefreshElapsedSeconds;
+
+    // Auto delete (Settings > Auto delete): checked once shortly after a
+    // normal launch and then every 10 minutes while the window is open.
+    // Never started for the quick drop-onto-icon actions, which close
+    // themselves right away.
+    private DispatcherTimer? _autoDeleteTimer;
+    private bool _autoDeleteRunning;
+
+    private void StartAutoDelete()
+    {
+        _autoDeleteTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(10) };
+        _autoDeleteTimer.Tick += (_, _) => RunAutoDelete();
+        _autoDeleteTimer.Start();
+
+        Loaded += (_, _) => RunAutoDelete();
+    }
+
+    /// Older versions recorded a program in "Verwijderd" the moment its
+    /// uninstaller was launched, even when the user then cancelled it. Once,
+    /// remove those entries: program entries from that era whose name is
+    /// still installed. (A program that was really uninstalled and later
+    /// reinstalled under the same name gets dropped from the history too.)
+    private async void CleanLegacyHistory()
+    {
+        if (_settings.LegacyHistoryCleaned)
+            return;
+
+        try
+        {
+            var removed = await Task.Run(() =>
+            {
+                var names = new RegistryUninstallScanner().ScanAll().Select(a => a.DisplayName).ToList();
+                names.AddRange(new AppxPackageScanner().ScanAll().Select(a => a.DisplayName));
+                return DeletionHistory.RemoveLegacyStillInstalled(names);
+            });
+
+            _settings.LegacyHistoryCleaned = true;
+            _settings.Save();
+
+            if (removed > 0 && DeletedAppsTab is not null && ReferenceEquals(MainTabControl.SelectedItem, DeletedAppsTab))
+                RefreshDeletedAppsList();
+        }
+        catch
+        {
+            // Not critical — tries again on the next launch.
+        }
+    }
+
+    private async void RunAutoDelete()
+    {
+        if (_autoDeleteRunning || !AutoDeleteService.IsActive(_settings))
+            return;
+
+        _autoDeleteRunning = true;
+        try
+        {
+            var done = await StaTask.Run(() => AutoDeleteService.Run(_settings));
+
+            if (done.Count > 0 && RecycleBinTab is not null && ReferenceEquals(MainTabControl.SelectedItem, RecycleBinTab))
+                RefreshRecycleBinList();
+        }
+        catch
+        {
+            // Background cleanup — never interrupt the user with an error.
+        }
+        finally
+        {
+            _autoDeleteRunning = false;
+        }
+    }
 
     private void AutoRefreshTimer_Tick(object? sender, EventArgs e)
     {
@@ -569,7 +645,151 @@ public partial class MainWindow : Window
         if (items.Count == 0)
             return;
 
-        RecycleBinActions.Restore(items.Select(i => i.Path));
+        var failed = RecycleBinActions.Restore(items.Select(i => i.Path));
+        RefreshRecycleBinList();
+
+        if (failed.Count > 0)
+        {
+            var failedSet = new HashSet<string>(failed, StringComparer.OrdinalIgnoreCase);
+            var names = string.Join("\n", items.Where(i => failedSet.Contains(i.Path)).Select(i => i.Name));
+            MessageBox.Show(this,
+                AppLocalization.T($"Kon {failed.Count} item(s) niet terugzetten:\n{names}\n\nMogelijk bestaat de oorspronkelijke map of schijf niet meer, of het bestand is in gebruik.",
+                    $"Could not restore {failed.Count} item(s):\n{names}\n\nThe original folder or drive may no longer exist, or the file is in use."),
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    // ---- Dragging items out of the Recycle Bin list (to Explorer/desktop) ----
+
+    private System.Windows.Point _binDragStart;
+    private bool _binDragPending;
+    private ListBoxItem? _binDragSwallowedItem;
+    private bool _draggingFromBin;
+
+    private void AttachRecycleBinDrag(ListBox list)
+    {
+        list.PreviewMouseLeftButtonDown += (_, e) => RecycleBinDrag_MouseDown(list, e);
+        list.PreviewMouseMove += (_, e) => RecycleBinDrag_MouseMove(list, e);
+        list.PreviewMouseLeftButtonUp += (_, _) => RecycleBinDrag_MouseUp(list);
+    }
+
+    private void RecycleBinDrag_MouseDown(ListBox list, MouseButtonEventArgs e)
+    {
+        _binDragPending = false;
+        _binDragSwallowedItem = null;
+
+        if (Keyboard.Modifiers != ModifierKeys.None || e.OriginalSource is not DependencyObject source)
+            return;
+
+        if (ItemsControl.ContainerFromElement(list, source) is not ListBoxItem item)
+            return;
+
+        _binDragStart = e.GetPosition(list);
+        _binDragPending = true;
+
+        // Pressing on an already-selected item of a multi-selection would
+        // normally collapse the selection to that one item right away, which
+        // makes dragging several items impossible. Hold that back; if the
+        // press turns out to be a plain click, MouseUp applies it.
+        if (item.IsSelected && list.SelectedItems.Count > 1)
+        {
+            _binDragSwallowedItem = item;
+            e.Handled = true;
+            list.Focus();
+        }
+    }
+
+    private void RecycleBinDrag_MouseMove(ListBox list, System.Windows.Input.MouseEventArgs e)
+    {
+        if (!_binDragPending || e.LeftButton != MouseButtonState.Pressed)
+            return;
+
+        var pos = e.GetPosition(list);
+        if (Math.Abs(pos.X - _binDragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(pos.Y - _binDragStart.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+
+        _binDragPending = false;
+        _binDragSwallowedItem = null;
+        StartRecycleBinDrag(list);
+    }
+
+    private void RecycleBinDrag_MouseUp(ListBox list)
+    {
+        var swallowed = _binDragSwallowedItem;
+        _binDragPending = false;
+        _binDragSwallowedItem = null;
+
+        if (swallowed is null)
+            return;
+
+        var data = list.ItemContainerGenerator.ItemFromContainer(swallowed);
+        list.SelectedItems.Clear();
+        list.SelectedItems.Add(data);
+    }
+
+    private async void StartRecycleBinDrag(ListBox list)
+    {
+        var items = list.SelectedItems.Cast<RecycleBinItem>().ToList();
+        if (items.Count == 0)
+            return;
+
+        StagedDrag staged;
+        try
+        {
+            staged = RecycleBinDrag.Stage(items);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, AppLocalization.T($"Kon het slepen niet voorbereiden:\n{ex.Message}", $"Could not prepare the drag:\n{ex.Message}"),
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        if (staged.Items.Count == 0)
+        {
+            RecycleBinDrag.Cleanup(staged);
+            return;
+        }
+
+        DragDropEffects effect;
+        _draggingFromBin = true;
+        try
+        {
+            var data = new DataObject(DataFormats.FileDrop, staged.Items.Select(i => i.TempPath).ToArray());
+            // Move only: taking an item out of the bin means it leaves the bin.
+            effect = DragDrop.DoDragDrop(list, data, DragDropEffects.Move);
+        }
+        finally
+        {
+            _draggingFromBin = false;
+        }
+
+        // Explorer reports a plain Move, but for moves on the same drive it
+        // does the work itself and reports None — then the only sign is that
+        // the staged item is gone from the temp folder.
+        var moved = staged.Items
+            .Where(i => effect == DragDropEffects.Move || !RecycleBinDrag.Exists(i.TempPath))
+            .Select(i => i.BinPath)
+            .ToList();
+
+        if (moved.Count > 0)
+        {
+            // Give Explorer a moment to finish copying before the bin's own
+            // copy goes. Closing the app inside this window just leaves the
+            // item in the bin — the safe side.
+            await Task.Delay(3000);
+            try
+            {
+                await StaTask.Run(() => { new RecycleBinService().DeletePermanently(moved); return 0; });
+            }
+            catch
+            {
+                // Still in the bin; the next refresh shows it.
+            }
+        }
+
+        RecycleBinDrag.Cleanup(staged);
         RefreshRecycleBinList();
     }
 
@@ -1175,13 +1395,15 @@ public partial class MainWindow : Window
 
     private void DropZone_DragOver(object sender, DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        // Items being dragged OUT of the Recycle Bin list must never be
+        // accepted back by this window as a "delete these files" drop.
+        e.Effects = !_draggingFromBin && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
     private void DropZone_Drop(object sender, DragEventArgs e)
     {
-        if (!e.Data.GetDataPresent(DataFormats.FileDrop))
+        if (_draggingFromBin || !e.Data.GetDataPresent(DataFormats.FileDrop))
             return;
 
         var paths = (string[])e.Data.GetData(DataFormats.FileDrop);
@@ -1546,8 +1768,14 @@ public partial class MainWindow : Window
         try
         {
             new UninstallLauncher().Launch(uninstallString);
+
+            // Launching isn't uninstalling: the user can still cancel inside
+            // the program's own uninstaller. Recorded as pending with the
+            // registry key, and only shown in "Verwijderd" once that key is
+            // really gone (see DeletionHistory.LoadPruned).
             DeletionHistory.Record(selected.App.DisplayName, DeletionKind.Program, _settings,
-                selected.App.InstallLocation ?? selected.Shortcut?.TargetPath ?? "");
+                selected.App.InstallLocation ?? selected.Shortcut?.TargetPath ?? "",
+                selected.App.RegistryKeyPath);
         }
         catch (Exception ex)
         {

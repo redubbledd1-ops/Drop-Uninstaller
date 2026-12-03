@@ -50,6 +50,25 @@ public sealed class AppSettings
     /// default to match the app's existing plain-name look.
     public bool ShowFileExtensions { get; set; }
 
+    /// Auto delete (see AutoDeleteService): permanently remove items from
+    /// the Recycle Bin once they're older than AutoDeleteAgeValue
+    /// AutoDeleteAgeUnit ("hours", "days", "weeks" or "months"). Off by
+    /// default — this deletes for good.
+    public bool AutoDeleteByAge { get; set; }
+    public int AutoDeleteAgeValue { get; set; } = 30;
+    public string AutoDeleteAgeUnit { get; set; } = "days";
+
+    /// Auto delete: when the Recycle Bin grows past AutoDeleteMaxSizeValue
+    /// AutoDeleteMaxSizeUnit ("MB" or "GB"), permanently remove the oldest
+    /// items until it fits again.
+    public bool AutoDeleteBySize { get; set; }
+    public int AutoDeleteMaxSizeValue { get; set; } = 5;
+    public string AutoDeleteMaxSizeUnit { get; set; } = "GB";
+
+    /// Set once the one-time cleanup of "Verwijderd" entries for programs
+    /// that were never actually uninstalled (cancelled uninstallers) has run.
+    public bool LegacyHistoryCleaned { get; set; }
+
     public static AppSettings Load()
     {
         try

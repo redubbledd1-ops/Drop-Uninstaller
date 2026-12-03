@@ -1,0 +1,61 @@
+<Window x:Class="DropUninstaller.AutoDeleteWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Name="Root"
+        Title="Auto delete" SizeToContent="Height" Width="440"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize">
+    <!-- The dark ComboBox/Button styles live in SettingsWindow's resources;
+         the constructor copies them over so they exist once, not twice. -->
+    <StackPanel Margin="16">
+        <TextBlock x:Name="IntroText" TextWrapping="Wrap" Foreground="Gray" FontSize="11"/>
+
+        <CheckBox x:Name="AgeEnabledCheckBox" Margin="0,20,0,0"
+                  Checked="AgeEnabledCheckBox_Changed" Unchecked="AgeEnabledCheckBox_Changed"/>
+        <StackPanel x:Name="AgePanel" Orientation="Horizontal" Margin="20,8,0,0">
+            <TextBox x:Name="AgeValueTextBox" Width="70" MaxLength="5" Padding="4,3"
+                     VerticalContentAlignment="Center"
+                     PreviewTextInput="NumberTextBox_PreviewTextInput"
+                     TextChanged="AgeValueTextBox_TextChanged"
+                     LostFocus="AgeValueTextBox_LostFocus"/>
+            <ComboBox x:Name="AgeUnitComboBox" Width="130" Margin="8,0,0,0"
+                      SelectionChanged="AgeUnitComboBox_SelectionChanged">
+                <ComboBoxItem x:Name="AgeUnitHoursItem" Tag="hours"/>
+                <ComboBoxItem x:Name="AgeUnitDaysItem" Tag="days"/>
+                <ComboBoxItem x:Name="AgeUnitWeeksItem" Tag="weeks"/>
+                <ComboBoxItem x:Name="AgeUnitMonthsItem" Tag="months"/>
+            </ComboBox>
+        </StackPanel>
+        <TextBlock x:Name="AgeHint" TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="20,8,0,0"/>
+
+        <CheckBox x:Name="SizeEnabledCheckBox" Margin="0,20,0,0"
+                  Checked="SizeEnabledCheckBox_Changed" Unchecked="SizeEnabledCheckBox_Changed"/>
+        <StackPanel x:Name="SizePanel" Orientation="Horizontal" Margin="20,8,0,0">
+            <TextBox x:Name="SizeValueTextBox" Width="70" MaxLength="6" Padding="4,3"
+                     VerticalContentAlignment="Center"
+                     PreviewTextInput="NumberTextBox_PreviewTextInput"
+                     TextChanged="SizeValueTextBox_TextChanged"
+                     LostFocus="SizeValueTextBox_LostFocus"/>
+            <ComboBox x:Name="SizeUnitComboBox" Width="130" Margin="8,0,0,0"
+                      SelectionChanged="SizeUnitComboBox_SelectionChanged">
+                <ComboBoxItem Tag="MB" Content="MB"/>
+                <ComboBoxItem Tag="GB" Content="GB"/>
+            </ComboBox>
+        </StackPanel>
+        <TextBlock x:Name="SizeHint" TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="20,8,0,0"/>
+
+        <TextBlock x:Name="WarningText" TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,20,0,0"/>
+
+        <Grid Margin="0,20,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Orientation="Horizontal">
+                <Button x:Name="RunNowButton" Padding="12,6" Click="RunNowButton_Click"/>
+                <TextBlock x:Name="StatusText" Margin="12,0,0,0" VerticalAlignment="Center"
+                           TextWrapping="Wrap" MaxWidth="190" FontSize="11"/>
+            </StackPanel>
+            <Button x:Name="CloseButton" Grid.Column="1" Padding="12,6" Click="CloseButton_Click"/>
+        </Grid>
+    </StackPanel>
+</Window>
