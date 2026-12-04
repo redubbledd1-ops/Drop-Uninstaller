@@ -1301,7 +1301,7 @@ public partial class MainWindow : Window
             double total = 24; // breathing room between the left group and Settings
             foreach (var button in buttons)
             {
-                button.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                button.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
                 total += button.DesiredSize.Width + button.Margin.Left + button.Margin.Right;
             }
             return total;
