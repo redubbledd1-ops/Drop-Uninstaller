@@ -1344,11 +1344,11 @@ public partial class MainWindow : Window
 
         double Needed()
         {
-            double total = 24; // breathing room between the left group and Settings
+            double total = 8; // smallest gap allowed between the left group and Settings
             foreach (var button in buttons)
             {
                 button.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
-                total += button.DesiredSize.Width + button.Margin.Left + button.Margin.Right;
+                total += button.DesiredSize.Width; // DesiredSize already includes the margin
             }
             return total;
         }
