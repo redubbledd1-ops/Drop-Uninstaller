@@ -73,7 +73,12 @@ public static class ContextMenuIntegration
             verbKey.SetValue("MUIVerb", label);
             verbKey.SetValue("Icon", $"\"{exePath}\"");
             verbKey.SetValue("Position", "Bottom");
-            verbKey.SetValue("AppliesTo", $"System.FileName:=\"{exeName}\"");
+            // The exe itself is matched on its file name. A shortcut's own
+            // file name is something else ("Drop Uninstaller.lnk"), so for
+            // .lnk the shortcut's TARGET is what has to be Drop Uninstaller.
+            verbKey.SetValue("AppliesTo", fileType == "lnkfile"
+                ? $"System.Link.TargetParsingPath:~>\"{exeName}\" OR System.FileName:~<\"Drop Uninstaller\""
+                : $"System.FileName:=\"{exeName}\"");
 
             using var commandKey = verbKey.CreateSubKey("command");
             commandKey.SetValue(string.Empty, $"\"{exePath}\" /emptyrecyclebin");

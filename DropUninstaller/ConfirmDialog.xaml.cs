@@ -11,10 +11,23 @@ public partial class ConfirmDialog : Window
 {
     public bool Result { get; private set; }
 
-    private ConfirmDialog(Window owner, string message, string title, string yesText, string noText, bool dark)
+    private ConfirmDialog(Window? owner, string message, string title, string yesText, string noText, bool dark)
     {
         InitializeComponent();
-        Owner = owner;
+        if (owner is not null)
+        {
+            Owner = owner;
+        }
+        else
+        {
+            // One-shot launches (right-click on the exe) have no visible
+            // window to hang the question on: centre it on screen, keep it
+            // in front and give it a taskbar button so it can't get lost.
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            ShowInTaskbar = true;
+            Topmost = true;
+        }
+
         Title = title;
         MessageText.Text = message;
         YesButton.Content = yesText;
@@ -35,6 +48,14 @@ public partial class ConfirmDialog : Window
     {
         Result = false;
         Close();
+    }
+
+    /// Same question without an owner window, for the quick one-shot actions.
+    public static bool ShowStandalone(string message, string title, string yesText, string noText, bool dark)
+    {
+        var dialog = new ConfirmDialog(null, message, title, yesText, noText, dark);
+        dialog.ShowDialog();
+        return dialog.Result;
     }
 
     public static bool Show(Window owner, string message, string title, string yesText, string noText, bool dark)

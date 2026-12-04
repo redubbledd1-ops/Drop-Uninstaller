@@ -72,6 +72,8 @@ public partial class MainWindow : Window
             .FirstOrDefault(a => !a.Equals(BackgroundHost.BackgroundArg, StringComparison.OrdinalIgnoreCase));
         if (arg is not null)
             WindowState = WindowState.Minimized;
+        if (arg is "/emptyrecyclebin")
+            ShowInTaskbar = false;
 
         StartedInBackground = arg is null && _settings.BackgroundService &&
             Environment.GetCommandLineArgs().Skip(1).Any(a => a.Equals(BackgroundHost.BackgroundArg, StringComparison.OrdinalIgnoreCase));
@@ -122,7 +124,7 @@ public partial class MainWindow : Window
         }
 
         if (arg is "/emptyrecyclebin")
-            Loaded += (_, _) => { EmptyRecycleBin(); Close(); };
+            Loaded += async (_, _) => { await EmptyBinOneShotAsync(); Close(); };
         else if (arg is "/setcontextmenu=1" or "/setcontextmenu=0")
         {
             // Used by the installer's post-install step, run silently with
@@ -516,6 +518,49 @@ public partial class MainWindow : Window
         BackgroundHost.Release();
 
         Application.Current.Shutdown();
+    }
+
+    /// The quick "/emptyrecyclebin" action (right-click on Drop Uninstaller's
+    /// own exe or shortcut, jump list). The window is never shown here, so
+    /// the bin has to be read fresh — the list the main window normally
+    /// works from hasn't been loaded — and the question goes to a standalone
+    /// dialog instead of the minimized main window.
+    private async Task EmptyBinOneShotAsync()
+    {
+        var t = AppLocalization.T;
+        const string title = "Drop Uninstaller";
+        try
+        {
+            var status = await StaTask.Run(AutoDeleteService.ReadStatus);
+            if (status.Count == 0)
+            {
+                MessageBox.Show(t("De Prullenbak is al leeg.", "The Recycle Bin is already empty."), title,
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            var confirmed = ConfirmDialog.ShowStandalone(
+                t($"Prullenbak definitief legen?\n\n{status.Count} item(s) worden permanent verwijderd en kunnen niet worden teruggehaald.",
+                  $"Permanently empty the Recycle Bin?\n\n{status.Count} item(s) will be permanently deleted and cannot be recovered."),
+                t("Bevestig legen Prullenbak", "Confirm emptying Recycle Bin"),
+                t("Ja", "Yes"), t("Nee", "No"), _settings.Theme == "dark");
+            if (!confirmed)
+                return;
+
+            await StaTask.Run(() =>
+            {
+                new RecycleBinService().Empty();
+                return true;
+            });
+
+            MessageBox.Show(t("Prullenbak geleegd.", "Recycle Bin emptied."), title,
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(t($"Kon Prullenbak niet legen:\n{ex.Message}", $"Could not empty Recycle Bin:\n{ex.Message}"), title,
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private async void EmptyBinFromTray()
