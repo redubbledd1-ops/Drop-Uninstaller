@@ -19,7 +19,7 @@ public static class AppTheme
 
         void Set(string key, string darkHex, string lightHex)
         {
-            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark ? darkHex : lightHex));
+            var brush = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(dark ? darkHex : lightHex));
             brush.Freeze();
             r[key] = brush;
         }
