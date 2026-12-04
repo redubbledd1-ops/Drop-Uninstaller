@@ -2053,7 +2053,7 @@ public partial class MainWindow : Window
             WindowsToast.Show(title, message, _tray);
 
         if (_settings.NotifyInAppOnStartup && !StartedInBackground)
-            MessageBox.Show(this, message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            InfoDialog.Show(this, message, title, AppLocalization.T("OK", "OK"), _settings.Theme == "dark");
     }
 
     private async void CheckForUpdatesOnStartup()
