@@ -82,6 +82,15 @@ public sealed class AppSettings
     /// Off by default.
     public bool BackgroundService { get; set; }
 
+    /// Columns the user switched off through the right-click menu on a column
+    /// header, as "List.Column" ids (e.g. "Apps.Reason", "Bin.Size").
+    public List<string> HiddenColumns { get; set; } = new();
+
+    /// Sort of the Applications list: a binding path such as "App.DisplayName"
+    /// or "" for the default order (status, then name).
+    public string AppsSortBy { get; set; } = "";
+    public bool AppsSortDescending { get; set; }
+
     public static AppSettings Load()
     {
         try

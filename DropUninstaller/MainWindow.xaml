@@ -98,17 +98,17 @@
                             <ListView x:Name="RecycleBinListView" SelectionMode="Extended" KeyDown="RecycleBinList_KeyDown">
                                 <ListView.View>
                                     <GridView>
-                                        <GridViewColumn Width="28">
+                                        <GridViewColumn x:Name="BinIconColumn" Width="28">
                                             <GridViewColumn.CellTemplate>
                                                 <DataTemplate>
                                                     <TextBlock Text="{Binding IconGlyph}" FontFamily="Segoe MDL2 Assets"/>
                                                 </DataTemplate>
                                             </GridViewColumn.CellTemplate>
                                         </GridViewColumn>
-                                        <GridViewColumn DisplayMemberBinding="{Binding Name}" Width="260"/>
-                                        <GridViewColumn DisplayMemberBinding="{Binding OriginalLocation}" Width="280"/>
-                                        <GridViewColumn DisplayMemberBinding="{Binding DeletedAt}" Width="170"/>
-                                        <GridViewColumn DisplayMemberBinding="{Binding Size}" Width="100"/>
+                                        <GridViewColumn x:Name="BinNameColumn" DisplayMemberBinding="{Binding Name}" Width="260"/>
+                                        <GridViewColumn x:Name="BinLocationColumn" DisplayMemberBinding="{Binding OriginalLocation}" Width="280"/>
+                                        <GridViewColumn x:Name="BinDeletedAtColumn" DisplayMemberBinding="{Binding DeletedAt}" Width="170"/>
+                                        <GridViewColumn x:Name="BinSizeColumn" DisplayMemberBinding="{Binding Size}" Width="100"/>
                                     </GridView>
                                 </ListView.View>
                             </ListView>
@@ -228,7 +228,7 @@
                         </ListView.ContextMenu>
                         <ListView.View>
                             <GridView>
-                                <GridViewColumn Width="28">
+                                <GridViewColumn x:Name="DeletedIconColumn" Width="28">
                                     <GridViewColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding IconGlyph}" FontFamily="Segoe MDL2 Assets"/>

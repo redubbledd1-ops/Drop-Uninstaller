@@ -30,6 +30,9 @@ public partial class MainWindow : Window
     }
 
     private readonly ICollectionView _resultsView;
+    private ColumnSet _appsColumns = null!;
+    private ColumnSet _binColumns = null!;
+    private ColumnSet _deletedColumns = null!;
     private readonly List<InstalledApp> _apps = new();
     private readonly List<AppMatchResult> _results = new();
     private readonly AppSettings _settings = AppSettings.Load();
@@ -41,6 +44,7 @@ public partial class MainWindow : Window
         AppDisplayOptions.Apply(_settings.ShowFileExtensions);
 
         InitializeComponent();
+        SetupColumns();
         ApplyLanguageTexts();
         ApplyTheme();
 
@@ -77,6 +81,7 @@ public partial class MainWindow : Window
         AppsListView.ItemsSource = _results;
         _resultsView = CollectionViewSource.GetDefaultView(_results);
         _resultsView.Filter = FilterByName;
+        ApplyAppsSort();
         _appsFilterReady = true;
 
         // ActualWidth is still 0 before the window is first rendered, so
@@ -171,6 +176,99 @@ public partial class MainWindow : Window
         path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
         path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase);
 
+    /// Header buttons (click = sort) and the right-click "show/hide columns"
+    /// menu of the three lists. Built before the first ApplyLanguageTexts.
+    private void SetupColumns()
+    {
+        _appsColumns = new ColumnSet("Apps", AppsListView, _settings, SetAppsSort, new[]
+        {
+            new ColumnSet.Col { Id = "Icon", Column = IconColumn, Hideable = false },
+            new ColumnSet.Col { Id = "Name", Column = NameColumn, SortKey = "App.DisplayName", Hideable = false },
+            new ColumnSet.Col { Id = "Status", Column = StatusColumn, SortKey = "Status" },
+            new ColumnSet.Col { Id = "InstallLocation", Column = InstallLocationColumn, SortKey = "App.InstallLocation" },
+            new ColumnSet.Col { Id = "Shortcut", Column = ShortcutColumn, SortKey = "Shortcut.TargetPath" },
+            new ColumnSet.Col { Id = "Reason", Column = ReasonColumn, SortKey = "Reason" }
+        });
+
+        _binColumns = new ColumnSet("Bin", RecycleBinListView, _settings, SetRecycleBinSort, new[]
+        {
+            new ColumnSet.Col { Id = "Icon", Column = BinIconColumn, Hideable = false },
+            new ColumnSet.Col { Id = "Name", Column = BinNameColumn, SortKey = "Name", Hideable = false },
+            new ColumnSet.Col { Id = "Location", Column = BinLocationColumn, SortKey = "OriginalLocation" },
+            new ColumnSet.Col { Id = "DeletedAt", Column = BinDeletedAtColumn, SortKey = "DeletedAt" },
+            new ColumnSet.Col { Id = "Size", Column = BinSizeColumn, SortKey = "Size" }
+        });
+        _binColumns.SetSort(_settings.RecycleBinSortBy, _settings.RecycleBinSortDescending);
+
+        _deletedColumns = new ColumnSet("Deleted", DeletedAppsListView, _settings, SetDeletedAppsSort, new[]
+        {
+            new ColumnSet.Col { Id = "Icon", Column = DeletedIconColumn, Hideable = false },
+            new ColumnSet.Col { Id = "Kind", Column = DeletedKindColumn, SortKey = "Kind" },
+            new ColumnSet.Col { Id = "Name", Column = DeletedNameColumn, SortKey = "Name", Hideable = false },
+            new ColumnSet.Col { Id = "DeletedAt", Column = DeletedAtColumn, SortKey = "DeletedAt" }
+        });
+        _deletedColumns.SetSort(_settings.DeletedAppsSortBy, _settings.DeletedAppsSortDescending);
+    }
+
+    /// Header click on the Applications list. Same click again flips the
+    /// direction; the list's own default order (status, then name) applies
+    /// until a header has been clicked.
+    private void SetAppsSort(string key)
+    {
+        _settings.AppsSortDescending = _settings.AppsSortBy == key && !_settings.AppsSortDescending;
+        _settings.AppsSortBy = key;
+        _settings.Save();
+        ApplyAppsSort();
+    }
+
+    private void ApplyAppsSort()
+    {
+        var by = _settings.AppsSortBy;
+
+        // A custom comparer instead of SortDescriptions: some columns
+        // (shortcut target) are legitimately empty for Store apps, which
+        // property-path sorting handles badly.
+        if (_resultsView is ListCollectionView view)
+            view.CustomSort = string.IsNullOrEmpty(by) ? null : new AppsComparer(by, _settings.AppsSortDescending);
+
+        _appsColumns.SetSort(string.IsNullOrEmpty(by) ? null : by, _settings.AppsSortDescending);
+    }
+
+    private sealed class AppsComparer : System.Collections.IComparer
+    {
+        private readonly string _by;
+        private readonly bool _descending;
+
+        public AppsComparer(string by, bool descending)
+        {
+            _by = by;
+            _descending = descending;
+        }
+
+        private static int Text(string? x, string? y) =>
+            StringComparer.CurrentCultureIgnoreCase.Compare(x ?? "", y ?? "");
+
+        public int Compare(object? x, object? y)
+        {
+            if (x is not AppMatchResult a || y is not AppMatchResult b)
+                return 0;
+
+            var result = _by switch
+            {
+                "Status" => ((int)a.Status).CompareTo((int)b.Status),
+                "App.InstallLocation" => Text(a.App.InstallLocation, b.App.InstallLocation),
+                "Shortcut.TargetPath" => Text(a.Shortcut?.TargetPath, b.Shortcut?.TargetPath),
+                "Reason" => Text(a.Reason, b.Reason),
+                _ => Text(a.App.DisplayName, b.App.DisplayName)
+            };
+
+            if (_descending)
+                result = -result;
+
+            return result != 0 ? result : Text(a.App.DisplayName, b.App.DisplayName);
+        }
+    }
+
     private void ApplyLanguageTexts()
     {
         var t = AppLocalization.T;
@@ -179,12 +277,13 @@ public partial class MainWindow : Window
         HintText.Text = t("Sleep een .lnk of .exe hierheen om de bijpassende registry-entry te vinden",
             "Drop a .lnk or .exe here to find the matching registry entry");
 
-        IconColumn.Header = t("Icoon", "Icon");
-        NameColumn.Header = t("Naam", "Name");
-        StatusColumn.Header = "Status";
-        InstallLocationColumn.Header = t("Installatiemap", "Install location");
-        ShortcutColumn.Header = t("Snelkoppeling-doel", "Shortcut target");
-        ReasonColumn.Header = t("Reden", "Reason");
+        _appsColumns.SetText("Icon", t("Icoon", "Icon"));
+        _appsColumns.SetText("Name", t("Naam", "Name"));
+        _appsColumns.SetText("Status", "Status");
+        _appsColumns.SetText("InstallLocation", t("Installatiemap", "Install location"));
+        _appsColumns.SetText("Shortcut", t("Snelkoppeling-doel", "Shortcut target"));
+        _appsColumns.SetText("Reason", t("Reden", "Reason"));
+        _appsColumns.TextsChanged();
 
         AppsTab.Header = t("Applicaties", "Applications");
 
@@ -203,9 +302,10 @@ public partial class MainWindow : Window
         RecycleBinTab.Header = t("Prullenbak", "Recycle Bin");
         DeletedAppsTab.Header = t("Verwijderd", "Deleted");
 
-        DeletedKindColumn.Header = t("Type", "Type");
-        DeletedNameColumn.Header = t("Naam", "Name");
-        DeletedAtColumn.Header = t("Verwijderd op", "Deleted at");
+        _deletedColumns.SetText("Kind", t("Type", "Type"));
+        _deletedColumns.SetText("Name", t("Naam", "Name"));
+        _deletedColumns.SetText("DeletedAt", t("Verwijderd op", "Deleted at"));
+        _deletedColumns.TextsChanged();
 
         CopyDeletedNameMenuItem.Header = t("Kopieer naam", "Copy name");
         CopyDeletedOldPathMenuItem.Header = t("Kopieer oud adres", "Copy old address");
@@ -216,11 +316,11 @@ public partial class MainWindow : Window
         SortByDeletedAtTypeMenuItem.Header = t("Type", "Type");
         SortByDeletedAtDateMenuItem.Header = t("Datum", "Date");
 
-        var detailsView = (GridView)RecycleBinListView.View;
-        detailsView.Columns[0].Header = t("Naam", "Name");
-        detailsView.Columns[1].Header = t("Oorspronkelijke locatie", "Original location");
-        detailsView.Columns[2].Header = t("Verwijderd op", "Deleted at");
-        detailsView.Columns[3].Header = t("Grootte", "Size");
+        _binColumns.SetText("Name", t("Naam", "Name"));
+        _binColumns.SetText("Location", t("Oorspronkelijke locatie", "Original location"));
+        _binColumns.SetText("DeletedAt", t("Verwijderd op", "Deleted at"));
+        _binColumns.SetText("Size", t("Grootte", "Size"));
+        _binColumns.TextsChanged();
 
         RestoreSelectedMenuItem.Header = t("Terugzetten", "Restore");
         DeleteSelectedMenuItem.Header = t("Verwijderen", "Delete");
@@ -709,8 +809,26 @@ public partial class MainWindow : Window
         BindRecycleBinItems();
     }
 
+    /// The Shell hands back sizes as display text ("1.234 KB"); turn that
+    /// into bytes so the Size column sorts by value instead of alphabetically
+    /// ("10 KB" before "9 KB").
+    private static long ParseShellSize(string text)
+    {
+        var digits = new string(text.Where(char.IsDigit).ToArray());
+        if (digits.Length == 0 || !long.TryParse(digits, out var value))
+            return 0;
+
+        var upper = text.ToUpperInvariant();
+        var multiplier = upper.Contains("GB") ? 1L << 30
+            : upper.Contains("MB") ? 1L << 20
+            : upper.Contains("KB") ? 1L << 10
+            : 1L;
+        return value * multiplier;
+    }
+
     private void UpdateSortMenuChecks()
     {
+        _binColumns.SetSort(_settings.RecycleBinSortBy, _settings.RecycleBinSortDescending);
         SortByNameMenuItem.IsChecked = _settings.RecycleBinSortBy == "Name";
         SortByLocationMenuItem.IsChecked = _settings.RecycleBinSortBy == "OriginalLocation";
         SortByDeletedAtMenuItem.IsChecked = _settings.RecycleBinSortBy == "DeletedAt";
@@ -813,7 +931,7 @@ public partial class MainWindow : Window
         {
             "Name" => _recycleBinItems.OrderBy(i => i.Name),
             "OriginalLocation" => _recycleBinItems.OrderBy(i => i.OriginalLocation),
-            "Size" => _recycleBinItems.OrderBy(i => i.Size),
+            "Size" => _recycleBinItems.OrderBy(i => ParseShellSize(i.Size)),
             _ => _recycleBinItems.OrderBy(i => i.DeletedAt)
         };
 
@@ -1403,6 +1521,7 @@ public partial class MainWindow : Window
 
     private void UpdateDeletedAppsSortMenuChecks()
     {
+        _deletedColumns.SetSort(_settings.DeletedAppsSortBy, _settings.DeletedAppsSortDescending);
         SortByDeletedAtTypeMenuItem.IsChecked = _settings.DeletedAppsSortBy == "Kind";
         SortByDeletedAtDateMenuItem.IsChecked = _settings.DeletedAppsSortBy == "DeletedAt";
     }
@@ -1455,6 +1574,7 @@ public partial class MainWindow : Window
         IOrderedEnumerable<DeletedAppsRow> sorted = _settings.DeletedAppsSortBy switch
         {
             "Kind" => rows.OrderBy(r => r.Kind),
+            "Name" => rows.OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase),
             _ => rows.OrderBy(r => r.DeletedAtUtc)
         };
         var ordered = _settings.DeletedAppsSortDescending ? sorted.Reverse().ToList() : sorted.ToList();
