@@ -16,6 +16,7 @@ public sealed class TrayService : IDisposable
     private readonly WinForms.ToolStripMenuItem _exitItem = new();
     private readonly Dictionary<BinIconState, Drawing.Icon> _icons = new();
 
+    private Drawing.Color _borderColor = Drawing.Color.FromArgb(0x2C, 0x2C, 0x2C);
     private BinIconState _state = BinIconState.Filled;
     private BinStatus? _status;
 
@@ -26,6 +27,10 @@ public sealed class TrayService : IDisposable
         _exitItem.Click += (_, _) => exit();
 
         _menu = new WinForms.ContextMenuStrip();
+        // Windows 11 outlines popups in the accent colour (blue); repaint that
+        // outer border in the theme's border colour whenever the menu opens.
+        _menu.HandleCreated += (_, _) => TitleBar.SetBorderColor(_menu.Handle, _borderColor);
+        _menu.Opened += (_, _) => TitleBar.SetBorderColor(_menu.Handle, _borderColor);
         _menu.Items.Add(_openItem);
         _menu.Items.Add(_emptyItem);
         _menu.Items.Add(new WinForms.ToolStripSeparator());
@@ -61,6 +66,7 @@ public sealed class TrayService : IDisposable
         // Same palette as the windows (AppTheme), in both modes, so the
         // tray menu matches the rest of the app.
         var (back, hover, border, text) = AppTheme.TrayColors(dark);
+        _borderColor = border;
         _menu.Renderer = new WinForms.ToolStripProfessionalRenderer(new ThemedColors(back, hover, border))
         {
             RoundedEdges = false

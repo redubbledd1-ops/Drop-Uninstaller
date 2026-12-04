@@ -52,6 +52,25 @@ public static class TitleBar
         }
     }
 
+    /// Paints the 1 px outer border Windows 11 draws around a window or popup
+    /// (it defaults to the accent colour, i.e. blue). Used for the tray menu,
+    /// which isn't a WPF window. No-op before Windows 11.
+    public static void SetBorderColor(IntPtr handle, System.Drawing.Color color)
+    {
+        if (handle == IntPtr.Zero || Environment.OSVersion.Version.Build < 22000)
+            return;
+
+        try
+        {
+            var value = color.R | (color.G << 8) | (color.B << 16);
+            DwmSetWindowAttribute(handle, DwmwaBorderColor, ref value, sizeof(int));
+        }
+        catch
+        {
+            // Cosmetic only.
+        }
+    }
+
     // COLORREF is 0x00BBGGRR; 0xFFFFFFFF (DWMWA_COLOR_DEFAULT) means "use the system colour".
     private static int ToColorRef(SolidColorBrush? brush)
     {
