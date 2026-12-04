@@ -21,7 +21,7 @@
     <!-- Kept in lockstep with installer/DropUninstaller.iss's MyAppVersion
          on every release — read at runtime by UpdateChecker to compare
          against the latest GitHub release tag. -->
-    <Version>1.46.6</Version>
+    <Version>1.46.7</Version>
   </PropertyGroup>
 
   <ItemGroup>
