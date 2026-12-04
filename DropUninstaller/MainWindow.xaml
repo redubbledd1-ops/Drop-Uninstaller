@@ -250,7 +250,7 @@
              Dock side: the left group stacks from the left edge inward,
              Settings docks to the right edge regardless of how much space
              the left group uses, so it never drifts with window width. -->
-        <DockPanel Grid.Row="2" Margin="0,12,0,0" LastChildFill="False">
+        <DockPanel x:Name="ToolbarPanel" Grid.Row="2" Margin="0,12,0,0" LastChildFill="False">
             <Button x:Name="OpenRecycleBinButton" DockPanel.Dock="Left" Padding="12,8" Margin="0,0,8,0" Click="OpenRecycleBinButton_Click">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE838;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>

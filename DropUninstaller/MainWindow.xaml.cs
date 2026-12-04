@@ -45,6 +45,7 @@ public partial class MainWindow : Window
 
         InitializeComponent();
         SetupColumns();
+        ToolbarPanel.SizeChanged += (_, _) => UpdateToolbarTextVisibility();
         ApplyLanguageTexts();
         ApplyTheme();
 
@@ -349,7 +350,7 @@ public partial class MainWindow : Window
         OpenRecycleBinButtonText.Text = t("Prullenbak openen", "Open Recycle Bin");
         EmptyRecycleBinButtonText.Text = t("Prullenbak legen", "Empty Recycle Bin");
         SettingsButtonText.Text = t("Instellingen", "Settings");
-        RefreshButtonText.Text = t("Vernieuw lijst", "Refresh list");
+        RefreshButtonText.Text = t("Vernieuwen", "Refresh");
 
         OpenRecycleBinButton.ToolTip = OpenRecycleBinButtonText.Text;
         EmptyRecycleBinButton.ToolTip = EmptyRecycleBinButtonText.Text;
@@ -1275,21 +1276,43 @@ public partial class MainWindow : Window
 
     private void Window_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateToolbarTextVisibility();
 
-    /// At narrow window widths, collapse every toolbar button's label down
-    /// to icon-only (tooltip still carries the full name) so the bar doesn't
-    /// overflow or wrap.
+    /// When the window gets narrower, toolbar labels collapse to icon-only
+    /// (the tooltip still carries the full name) one button at a time, in this
+    /// order — Refresh first, Settings last — and only as far as needed for
+    /// everything to fit, so the left group never runs into Settings.
     private void UpdateToolbarTextVisibility()
     {
-        var compact = ActualWidth < 700;
-        var visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        var available = ToolbarPanel.ActualWidth;
+        if (available <= 0)
+            return;
 
-        foreach (var text in new[]
-                 {
-                     OpenRecycleBinButtonText, EmptyRecycleBinButtonText,
-                     RefreshButtonText, UninstallButtonText, SettingsButtonText
-                 })
+        var buttons = new[] { OpenRecycleBinButton, EmptyRecycleBinButton, UninstallButton, RefreshButton, SettingsButton };
+        var collapseOrder = new[]
         {
-            text.Visibility = visibility;
+            RefreshButtonText, OpenRecycleBinButtonText, EmptyRecycleBinButtonText,
+            UninstallButtonText, SettingsButtonText
+        };
+
+        foreach (var text in collapseOrder)
+            text.Visibility = Visibility.Visible;
+
+        double Needed()
+        {
+            double total = 24; // breathing room between the left group and Settings
+            foreach (var button in buttons)
+            {
+                button.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                total += button.DesiredSize.Width + button.Margin.Left + button.Margin.Right;
+            }
+            return total;
+        }
+
+        foreach (var text in collapseOrder)
+        {
+            if (Needed() <= available)
+                break;
+
+            text.Visibility = Visibility.Collapsed;
         }
     }
 
@@ -1300,6 +1323,7 @@ public partial class MainWindow : Window
             plural ? "Verwijder geselecteerde apps" : "Verwijder geselecteerde app",
             plural ? "Uninstall selected apps" : "Uninstall selected app");
         UninstallButton.ToolTip = UninstallButtonText.Text;
+        UpdateToolbarTextVisibility();
     }
 
     /// Adds a "Leeg Prullenbak" task to the app's taskbar/Start right-click
