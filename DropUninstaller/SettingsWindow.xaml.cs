@@ -152,8 +152,8 @@ public partial class SettingsWindow : Window
 
         DynamicIconCheckBox.Content = t("Icoon volgt de Prullenbak", "Icon follows the Recycle Bin");
         DynamicIconHint.Text = t(
-            "Het app-icoon in de taakbalk en de titelbalk toont een lege, volle of bijna-overvolle prullenbak (met een !). Het icoon van het .exe-bestand en van snelkoppelingen blijft hetzelfde.",
-            "The app icon in the taskbar and title bar shows an empty, filled or overflowing Recycle Bin (with a !). The icon of the .exe file and of shortcuts stays the same.");
+            "Het app-icoon (taakbalk, titelbalk en de snelkoppelingen van Drop Uninstaller op je bureaublad en in het Startmenu) toont een lege, volle of bijna-overvolle prullenbak (met een !). Dit werkt alleen terwijl de app draait; het icoon van het .exe-bestand zelf blijft hetzelfde.",
+            "The app icon (taskbar, title bar and Drop Uninstaller's shortcuts on your desktop and in the Start menu) shows an empty, filled or overflowing Recycle Bin (with a !). This only works while the app is running; the icon of the .exe file itself stays the same.");
         IconOverflowLabel.Text = t("Uitroepteken (!) vanaf", "Show warning (!) from");
 
         AutoDeleteLabel.Text = t("Prullenbak automatisch opruimen", "Auto-clean the Recycle Bin");
