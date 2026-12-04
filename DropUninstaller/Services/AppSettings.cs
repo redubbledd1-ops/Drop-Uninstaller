@@ -69,6 +69,13 @@ public sealed class AppSettings
     /// that were never actually uninstalled (cancelled uninstallers) has run.
     public bool LegacyHistoryCleaned { get; set; }
 
+    /// The window/taskbar icon follows the Recycle Bin: empty, filled, or —
+    /// once it holds IconOverflowValue IconOverflowUnit ("MB" or "GB") or
+    /// more — a red "!" warning icon. See BinIcon.
+    public bool DynamicIcon { get; set; } = true;
+    public int IconOverflowValue { get; set; } = 5;
+    public string IconOverflowUnit { get; set; } = "GB";
+
     public static AppSettings Load()
     {
         try

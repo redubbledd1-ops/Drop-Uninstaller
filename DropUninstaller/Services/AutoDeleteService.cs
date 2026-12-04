@@ -20,6 +20,8 @@ public sealed class AutoDeleteResult
     public long Bytes { get; set; }
 }
 
+public sealed record BinStatus(int Count, long Bytes);
+
 /// Permanently removes items from the Recycle Bin based on the user's
 /// auto-delete rules (AppSettings.AutoDelete*): items older than a set
 /// time, and/or — when the bin grows past a maximum size — the oldest items
@@ -182,7 +184,21 @@ public static class AutoDeleteService
         Reason = reason
     };
 
-    private static List<BinEntry> ReadBin()
+    /// How many items are in the Recycle Bin and how big they are together.
+    /// Cheaper than Plan(): no names or dates, and sizes are cached per item.
+    /// Call from an STA thread.
+    public static BinStatus ReadStatus()
+    {
+        var items = ReadBin(withDetails: false);
+        return new BinStatus(items.Count, items.Sum(i => i.SizeBytes));
+    }
+
+    // A "$R..." item never changes while it's in the bin, so its size is
+    // only worked out once — folders in particular are slow to walk.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> SizeCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private static List<BinEntry> ReadBin(bool withDetails = true)
     {
         var entries = new List<BinEntry>();
 
@@ -206,9 +222,9 @@ public static class AutoDeleteService
                 var path = (string)item.Path;
                 entries.Add(new BinEntry
                 {
-                    Name = (string)bin.GetDetailsOf(item, 0),
+                    Name = withDetails ? (string)bin.GetDetailsOf(item, 0) : "",
                     Path = path,
-                    DeletedAt = (DateTime?)ReadDeletedAt(bin, item),
+                    DeletedAt = withDetails ? (DateTime?)ReadDeletedAt(bin, item) : null,
                     SizeBytes = (long)ReadSize(item, path)
                 });
             }
@@ -216,6 +232,14 @@ public static class AutoDeleteService
             {
                 // Skip items the Shell can't describe.
             }
+        }
+
+        // Forget sizes of items that have left the bin.
+        var present = new HashSet<string>(entries.Select(e => e.Path), StringComparer.OrdinalIgnoreCase);
+        foreach (var key in SizeCache.Keys)
+        {
+            if (!present.Contains(key))
+                SizeCache.TryRemove(key, out _);
         }
 
         return entries;
@@ -254,10 +278,17 @@ public static class AutoDeleteService
     /// a formatted string and unreliable for folders).
     private static long ReadSize(dynamic item, string path)
     {
+        if (SizeCache.TryGetValue(path, out var cached))
+            return cached;
+
         try
         {
             if (File.Exists(path))
-                return new FileInfo(path).Length;
+            {
+                var length = new FileInfo(path).Length;
+                SizeCache[path] = length;
+                return length;
+            }
 
             if (Directory.Exists(path))
             {
@@ -267,6 +298,7 @@ public static class AutoDeleteService
                 {
                     try { total += new FileInfo(file).Length; } catch { }
                 }
+                SizeCache[path] = total;
                 return total;
             }
         }

@@ -286,6 +286,25 @@
             <ComboBoxItem x:Name="ProgramRetentionNeverItem" Tag="0"/>
         </ComboBox>
 
+        <CheckBox x:Name="DynamicIconCheckBox"
+                  Margin="0,20,0,0"
+                  Checked="DynamicIconCheckBox_Changed" Unchecked="DynamicIconCheckBox_Changed"/>
+        <TextBlock x:Name="DynamicIconHint"
+                   TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,8,0,0"/>
+        <StackPanel x:Name="IconOverflowPanel" Orientation="Horizontal" Margin="20,8,0,0">
+            <TextBlock x:Name="IconOverflowLabel" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBox x:Name="IconOverflowTextBox" Width="70" MaxLength="6" Padding="4,3"
+                     VerticalContentAlignment="Center"
+                     PreviewTextInput="IconOverflowTextBox_PreviewTextInput"
+                     TextChanged="IconOverflowTextBox_TextChanged"
+                     LostFocus="IconOverflowTextBox_LostFocus"/>
+            <ComboBox x:Name="IconOverflowUnitComboBox" Width="80" Margin="8,0,0,0"
+                      SelectionChanged="IconOverflowUnitComboBox_SelectionChanged">
+                <ComboBoxItem Tag="MB" Content="MB"/>
+                <ComboBoxItem Tag="GB" Content="GB"/>
+            </ComboBox>
+        </StackPanel>
+
         <TextBlock x:Name="AutoDeleteLabel" Margin="0,20,0,4"/>
         <Button x:Name="AutoDeleteButton" HorizontalAlignment="Left" Padding="12,6" Click="AutoDeleteButton_Click"/>
         <TextBlock x:Name="AutoDeleteHint"

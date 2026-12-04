@@ -29,7 +29,7 @@ public partial class SettingsWindow : Window
         foreach (var comboBox in new[]
                  {
                      LanguageComboBox, FileRetentionComboBox, ProgramRetentionComboBox,
-                     ThemeComboBox, StartPageComboBox, AutoRefreshComboBox
+                     ThemeComboBox, StartPageComboBox, AutoRefreshComboBox, IconOverflowUnitComboBox
                  })
         {
             // The dropdown occasionally opens upward instead of below the
@@ -72,6 +72,12 @@ public partial class SettingsWindow : Window
             60 => AutoRefresh60Item,
             _ => AutoRefreshOffItem
         };
+
+        DynamicIconCheckBox.IsChecked = _settings.DynamicIcon;
+        IconOverflowTextBox.Text = _settings.IconOverflowValue.ToString();
+        IconOverflowUnitComboBox.SelectedItem = IconOverflowUnitComboBox.Items.Cast<ComboBoxItem>()
+            .First(item => (string)item.Tag == (_settings.IconOverflowUnit == "MB" ? "MB" : "GB"));
+        UpdateIconEnabledState();
 
         _loaded = true;
     }
@@ -144,6 +150,12 @@ public partial class SettingsWindow : Window
         AutoRefresh30Item.Content = t("Elke 30 seconden", "Every 30 seconds");
         AutoRefresh60Item.Content = t("Elke 60 seconden", "Every 60 seconds");
 
+        DynamicIconCheckBox.Content = t("Icoon volgt de Prullenbak", "Icon follows the Recycle Bin");
+        DynamicIconHint.Text = t(
+            "Het app-icoon in de taakbalk en de titelbalk toont een lege, volle of bijna-overvolle prullenbak (met een !). Het icoon van het .exe-bestand en van snelkoppelingen blijft hetzelfde.",
+            "The app icon in the taskbar and title bar shows an empty, filled or overflowing Recycle Bin (with a !). The icon of the .exe file and of shortcuts stays the same.");
+        IconOverflowLabel.Text = t("Uitroepteken (!) vanaf", "Show warning (!) from");
+
         AutoDeleteLabel.Text = t("Prullenbak automatisch opruimen", "Auto-clean the Recycle Bin");
         AutoDeleteButton.Content = t("Auto delete instellen…", "Configure auto delete…");
         AutoDeleteHint.Text = AutoDeleteSummary();
@@ -183,6 +195,44 @@ public partial class SettingsWindow : Window
     {
         new AutoDeleteWindow(_settings, Resources) { Owner = this }.ShowDialog();
         AutoDeleteHint.Text = AutoDeleteSummary();
+    }
+
+    private void UpdateIconEnabledState()
+    {
+        var on = DynamicIconCheckBox.IsChecked == true;
+        IconOverflowPanel.IsEnabled = on;
+        IconOverflowPanel.Opacity = on ? 1 : 0.5;
+    }
+
+    private void DynamicIconCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        _settings.DynamicIcon = DynamicIconCheckBox.IsChecked == true;
+        _settings.Save();
+        UpdateIconEnabledState();
+    }
+
+    private void IconOverflowTextBox_PreviewTextInput(object sender, TextCompositionEventArgs e) =>
+        e.Handled = !e.Text.All(char.IsDigit);
+
+    private void IconOverflowTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_loaded || !int.TryParse(IconOverflowTextBox.Text, out var value) || value <= 0)
+            return;
+
+        _settings.IconOverflowValue = value;
+        _settings.Save();
+    }
+
+    private void IconOverflowTextBox_LostFocus(object sender, RoutedEventArgs e) =>
+        IconOverflowTextBox.Text = _settings.IconOverflowValue.ToString();
+
+    private void IconOverflowUnitComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_loaded || IconOverflowUnitComboBox.SelectedItem is not ComboBoxItem item)
+            return;
+
+        _settings.IconOverflowUnit = (string)item.Tag;
+        _settings.Save();
     }
 
     private void InstantDeleteCheckBox_Changed(object sender, RoutedEventArgs e)
@@ -250,7 +300,7 @@ public partial class SettingsWindow : Window
         Foreground = dark ? System.Windows.Media.Brushes.White : System.Windows.Media.Brushes.Black;
 
         var controlFg = Foreground;
-        foreach (var checkBox in new ContentControl[] { InstantDeleteCheckBox, InstantUninstallCheckBox, ContextMenuUninstallCheckBox, ShowFileExtensionsCheckBox })
+        foreach (var checkBox in new ContentControl[] { InstantDeleteCheckBox, InstantUninstallCheckBox, ContextMenuUninstallCheckBox, ShowFileExtensionsCheckBox, DynamicIconCheckBox })
             checkBox.Foreground = controlFg;
 
         // Button's keyboard-focus/pressed chrome and ScrollBar's track/thumb
@@ -271,10 +321,25 @@ public partial class SettingsWindow : Window
             RootScrollViewer.Resources.Remove(typeof(System.Windows.Controls.Primitives.ScrollBar));
 
         var darkComboStyle = dark ? (Style)FindResource("DarkComboBoxStyle") : null;
-        foreach (var comboBox in new[] { LanguageComboBox, FileRetentionComboBox, ProgramRetentionComboBox, ThemeComboBox, StartPageComboBox, AutoRefreshComboBox })
+        foreach (var comboBox in new[] { LanguageComboBox, FileRetentionComboBox, ProgramRetentionComboBox, ThemeComboBox, StartPageComboBox, AutoRefreshComboBox, IconOverflowUnitComboBox })
         {
             comboBox.Foreground = controlFg;
             comboBox.Style = darkComboStyle;
+        }
+
+        if (dark)
+        {
+            IconOverflowTextBox.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(24, 24, 24));
+            IconOverflowTextBox.Foreground = System.Windows.Media.Brushes.White;
+            IconOverflowTextBox.CaretBrush = System.Windows.Media.Brushes.White;
+            IconOverflowTextBox.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(85, 85, 85));
+        }
+        else
+        {
+            IconOverflowTextBox.ClearValue(Control.BackgroundProperty);
+            IconOverflowTextBox.ClearValue(Control.ForegroundProperty);
+            IconOverflowTextBox.ClearValue(TextBoxBase.CaretBrushProperty);
+            IconOverflowTextBox.ClearValue(Control.BorderBrushProperty);
         }
     }
 

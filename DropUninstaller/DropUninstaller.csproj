@@ -37,6 +37,8 @@
 
   <ItemGroup>
     <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets\app-empty.ico" />
+    <Resource Include="Assets\app-overflow.ico" />
   </ItemGroup>
 
 </Project>

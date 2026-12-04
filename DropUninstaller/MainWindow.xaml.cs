@@ -143,6 +143,7 @@ public partial class MainWindow : Window
             CheckForUpdatesOnStartup();
 
             StartAutoDelete();
+            StartBinIcon();
             CleanLegacyHistory();
             _ = Task.Run(RecycleBinDrag.CleanStale);
         }
@@ -307,6 +308,79 @@ public partial class MainWindow : Window
         Loaded += (_, _) => RunAutoDelete();
     }
 
+    // ---- Window/taskbar icon that follows the Recycle Bin ----
+    // Empty / filled / "!" (see BinIcon and Settings > Recycle Bin icon).
+    // Re-checked every 30 seconds, and right away after anything that
+    // changes the bin (restore, delete, drag out, drop, auto delete, settings).
+    private DispatcherTimer? _binIconTimer;
+    private bool _binIconUpdating;
+    private bool _binIconDirty;
+    private BinIconState? _binIconState;
+    private DateTime _binIconLastRun = DateTime.MinValue;
+    private int _lastKnownBinCount = -1;
+
+    private void StartBinIcon()
+    {
+        _binIconTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        _binIconTimer.Tick += (_, _) => UpdateBinIcon();
+        _binIconTimer.Start();
+
+        Loaded += (_, _) => UpdateBinIcon(true);
+    }
+
+    private async void UpdateBinIcon(bool force = false)
+    {
+        if (_binIconUpdating)
+        {
+            // A check is already running — run once more when it's done so
+            // a change made in the meantime isn't missed.
+            if (force)
+                _binIconDirty = true;
+            return;
+        }
+
+        if (!force && DateTime.UtcNow - _binIconLastRun < TimeSpan.FromSeconds(5))
+            return;
+
+        _binIconUpdating = true;
+        try
+        {
+            BinIconState state;
+            if (_settings.DynamicIcon)
+            {
+                // Reads the bin on a background STA thread (COM) — sizes are
+                // cached per item, so repeat checks are cheap.
+                var status = await StaTask.Run(AutoDeleteService.ReadStatus);
+                state = BinIcon.Resolve(_settings, status.Count, status.Bytes);
+            }
+            else
+            {
+                state = BinIconState.Filled; // the regular app icon
+            }
+
+            if (state != _binIconState)
+            {
+                _binIconState = state;
+                Icon = BinIcon.Load(state);
+            }
+        }
+        catch
+        {
+            // Cosmetic only — keep the current icon.
+        }
+        finally
+        {
+            _binIconLastRun = DateTime.UtcNow;
+            _binIconUpdating = false;
+        }
+
+        if (_binIconDirty)
+        {
+            _binIconDirty = false;
+            UpdateBinIcon(true);
+        }
+    }
+
     /// Older versions recorded a program in "Verwijderd" the moment its
     /// uninstaller was launched, even when the user then cancelled it. Once,
     /// remove those entries: program entries from that era whose name is
@@ -348,8 +422,13 @@ public partial class MainWindow : Window
         {
             var done = await StaTask.Run(() => AutoDeleteService.Run(_settings));
 
-            if (done.Count > 0 && RecycleBinTab is not null && ReferenceEquals(MainTabControl.SelectedItem, RecycleBinTab))
-                RefreshRecycleBinList();
+            if (done.Count > 0)
+            {
+                UpdateBinIcon(true);
+
+                if (RecycleBinTab is not null && ReferenceEquals(MainTabControl.SelectedItem, RecycleBinTab))
+                    RefreshRecycleBinList();
+            }
         }
         catch
         {
@@ -506,6 +585,14 @@ public partial class MainWindow : Window
         {
             _recycleBinItems = await StaTask.Run(RecycleBinContents.List);
             BindRecycleBinItems();
+
+            // Anything added to or removed from the bin changes the item
+            // count — that's the cue to re-check which icon fits.
+            if (_recycleBinItems.Count != _lastKnownBinCount)
+            {
+                _lastKnownBinCount = _recycleBinItems.Count;
+                UpdateBinIcon(true);
+            }
         }
         catch (Exception ex)
         {
@@ -1408,6 +1495,7 @@ public partial class MainWindow : Window
 
         var paths = (string[])e.Data.GetData(DataFormats.FileDrop);
         ResolveAndUninstall(paths);
+        UpdateBinIcon(true);
     }
 
     private enum DropClassification { NonProgram, Matched, Unmatched, ShortcutError, Ignore }
@@ -1658,6 +1746,9 @@ public partial class MainWindow : Window
     private void SettingsButton_Click(object sender, RoutedEventArgs e)
     {
         new SettingsWindow(_settings) { Owner = this }.ShowDialog();
+
+        // The icon settings may have changed (on/off, "!" threshold).
+        UpdateBinIcon(true);
 
         AppLocalization.Apply(_settings.Language);
         AppDisplayOptions.Apply(_settings.ShowFileExtensions);
