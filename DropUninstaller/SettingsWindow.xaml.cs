@@ -18,6 +18,7 @@ public partial class SettingsWindow : Window
     private readonly Dictionary<RadioButton, FrameworkElement> _pages;
     private bool _loaded;
     private UpdateChecker.UpdateInfo? _foundUpdate;
+    private bool _aboutRefreshed;
 
     public SettingsWindow(AppSettings settings)
     {
@@ -140,6 +141,22 @@ public partial class SettingsWindow : Window
             page.Visibility = ReferenceEquals(button, sender) ? Visibility.Visible : Visibility.Collapsed;
 
         RootScrollViewer?.ScrollToTop();
+
+        if (ReferenceEquals(sender, NavAboutButton))
+            _ = RefreshAboutIntroAsync();
+    }
+
+    // The intro on the About page is the README intro from GitHub: show the
+    // cached copy straight away, then refresh it once per window.
+    private async Task RefreshAboutIntroAsync()
+    {
+        if (_aboutRefreshed)
+            return;
+        _aboutRefreshed = true;
+
+        var intro = await AboutInfo.FetchAsync();
+        if (intro is not null)
+            AboutIntroText.Text = intro;
     }
 
     // ---- Texts ----
@@ -285,6 +302,9 @@ public partial class SettingsWindow : Window
         // About
         AboutTitle.Text = t("Over", "About");
         SetText(AboutSub, t("Versie en updates.", "Version and updates."));
+
+        AboutIntroText.Text = AboutInfo.LoadCachedOrFallback();
+        AboutCreditText.Text = t("Gemaakt door Frank Vermeulen", "Created by Frank Vermeulen");
 
         VersionTitle.Text = "Drop Uninstaller";
         SetText(VersionHint, t($"Versie {UpdateChecker.CurrentVersion}", $"Version {UpdateChecker.CurrentVersion}"));

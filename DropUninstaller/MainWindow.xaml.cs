@@ -123,7 +123,7 @@ public partial class MainWindow : Window
             // Used by the installer's post-install step, run silently with
             // the chosen task's checked state — no window ever shows.
             var enabled = arg == "/setcontextmenu=1";
-            Loaded += (_, _) => { ContextMenuIntegration.SetEnabled(enabled); Close(); };
+            Loaded += (_, _) => { ContextMenuIntegration.SetEnabled(enabled); ContextMenuIntegration.EnsureEmptyBinVerb(); Close(); };
         }
         else if (arg is not null && needsAppList)
         {
@@ -159,6 +159,7 @@ public partial class MainWindow : Window
             StartAutoDelete();
             StartBinIcon();
             ApplyBackgroundService();
+            EnsureEmptyBinVerb();
             CleanLegacyHistory();
             _ = Task.Run(RecycleBinDrag.CleanStale);
         }
@@ -1306,6 +1307,25 @@ public partial class MainWindow : Window
 
     /// Adds a "Leeg Prullenbak" task to the app's taskbar/Start right-click
     /// menu, so emptying the Recycle Bin doesn't require opening the window.
+    /// Right-click "Empty Recycle Bin" on Drop Uninstaller itself. Only the
+    /// installed copy registers it — a dev build under bin\Release must not
+    /// leave Explorer entries pointing at itself.
+    private static void EnsureEmptyBinVerb()
+    {
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exe) || BackgroundHost.IsDevBuild(exe))
+                return;
+
+            ContextMenuIntegration.EnsureEmptyBinVerb();
+        }
+        catch
+        {
+            // Best effort — the menu entry is a convenience only.
+        }
+    }
+
     private static void SetupJumpList()
     {
         var exePath = Environment.ProcessPath ?? Environment.GetCommandLineArgs()[0];
@@ -1964,6 +1984,7 @@ public partial class MainWindow : Window
 
         // Background service switched on/off, or language/theme changed.
         ApplyBackgroundService();
+        EnsureEmptyBinVerb();
         _tray?.ApplyTexts();
         _tray?.ApplyTheme(_settings.Theme == "dark");
 

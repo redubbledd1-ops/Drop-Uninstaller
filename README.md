@@ -9,6 +9,7 @@ Drop Uninstaller is a Windows app that uninstalls a program by simply dragging i
 - Recognizes installed programs (registry) as well as Microsoft Store/UWP apps
 - Drag-and-drop uninstall: just drop a shortcut or .exe onto the window
 - Right-click context menu entry "Uninstall with Drop Uninstaller" on .exe/.lnk files
+- Right-click "Empty Recycle Bin" on Drop Uninstaller itself (its exe and shortcuts)
 - Recycle Bin management: view, restore, permanently delete, sort, and search
 - Auto delete for the Recycle Bin: permanently remove items after a set time and/or keep the bin under a maximum size (oldest items first)
 - History of deleted apps/files, with a configurable retention period

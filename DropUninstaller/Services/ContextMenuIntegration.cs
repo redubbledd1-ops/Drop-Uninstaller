@@ -10,6 +10,7 @@ namespace DropUninstaller.Services;
 public static class ContextMenuIntegration
 {
     private const string VerbName = "DropUninstall";
+    private const string EmptyBinVerbName = "DropUninstallEmptyBin";
 
     // lnkfile is the ProgID for every .lnk shortcut, not just ones that
     // point at a program (a shortcut to a folder or document is lnkfile
@@ -53,6 +54,36 @@ public static class ContextMenuIntegration
             using var commandKey = verbKey.CreateSubKey("command");
             commandKey.SetValue(string.Empty, command);
         }
+    }
+
+    /// Adds "Empty Recycle Bin" to the right-click menu of Drop Uninstaller's
+    /// OWN exe and of shortcuts that point at it (AppliesTo on the file
+    /// name keeps it off every other program). Always on — it isn't tied to
+    /// the "Delete app" setting. Idempotent, so it's safe to call on every
+    /// start; that also keeps the label in step with the chosen language.
+    public static void EnsureEmptyBinVerb()
+    {
+        var exePath = Environment.ProcessPath ?? Environment.GetCommandLineArgs()[0];
+        var exeName = System.IO.Path.GetFileName(exePath);
+        var label = AppLocalization.T("Prullenbak legen", "Empty Recycle Bin");
+
+        foreach (var (fileType, _) in FileTypes)
+        {
+            using var verbKey = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{fileType}\shell\{EmptyBinVerbName}");
+            verbKey.SetValue("MUIVerb", label);
+            verbKey.SetValue("Icon", $"\"{exePath}\"");
+            verbKey.SetValue("Position", "Bottom");
+            verbKey.SetValue("AppliesTo", $"System.FileName:=\"{exeName}\"");
+
+            using var commandKey = verbKey.CreateSubKey("command");
+            commandKey.SetValue(string.Empty, $"\"{exePath}\" /emptyrecyclebin");
+        }
+    }
+
+    public static void RemoveEmptyBinVerb()
+    {
+        foreach (var (fileType, _) in FileTypes)
+            Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\{fileType}\shell\{EmptyBinVerbName}", throwOnMissingSubKey: false);
     }
 
     private static void Unregister()

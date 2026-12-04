@@ -124,6 +124,9 @@ begin
   begin
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\exefile\shell\DropUninstall');
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\lnkfile\shell\DropUninstall');
+    // "Empty Recycle Bin" on Drop Uninstaller's own exe/shortcuts.
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\exefile\shell\DropUninstallEmptyBin');
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\lnkfile\shell\DropUninstallEmptyBin');
     // "Start with Windows" entry of the background service (see BackgroundHost.cs).
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'DropUninstaller');
   end;

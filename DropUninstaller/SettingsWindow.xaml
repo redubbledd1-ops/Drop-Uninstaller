@@ -719,6 +719,13 @@
             <Border Style="{StaticResource CardStyle}">
                 <StackPanel>
                 <Border Style="{StaticResource RowStyle}" BorderThickness="0">
+                    <StackPanel>
+                        <TextBlock x:Name="AboutIntroTitle" Style="{StaticResource RowTitleStyle}" Text="Drop Uninstaller"/>
+                        <TextBlock x:Name="AboutIntroText" TextWrapping="Wrap" FontSize="13" LineHeight="20" Margin="0,6,0,0"/>
+                        <TextBlock x:Name="AboutCreditText" Style="{StaticResource RowHintStyle}" Margin="0,10,0,0"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource RowStyle}">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>

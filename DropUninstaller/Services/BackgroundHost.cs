@@ -167,7 +167,7 @@ public static class BackgroundHost
         }
     }
 
-    private static bool IsDevBuild(string exePath)
+    internal static bool IsDevBuild(string exePath)
     {
         var p = exePath.Replace('/', '\\');
         return p.Contains(@"\bin\Release\", StringComparison.OrdinalIgnoreCase)
