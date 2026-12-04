@@ -325,8 +325,8 @@ public partial class SettingsWindow : Window
 
         NotifyWindowsTitle.Text = t("Windows-melding", "Windows notification");
         SetText(NotifyWindowsHint, t(
-            "Toont een melding buiten de app, rechtsonder in Windows (in het meldingencentrum).",
-            "Shows a notification outside the app, bottom-right in Windows (in the notification center)."));
+            "Toont een melding buiten de app, als Windows-systeemmelding.",
+            "Shows a notification outside the app, as a Windows system notification."));
 
         // About
         AboutTitle.Text = t("Over", "About");
