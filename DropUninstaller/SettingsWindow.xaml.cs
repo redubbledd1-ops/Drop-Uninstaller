@@ -325,8 +325,8 @@ public partial class SettingsWindow : Window
 
         NotifyWindowsTitle.Text = t("Windows-melding", "Windows notification");
         SetText(NotifyWindowsHint, t(
-            "Stuurt daarnaast ook een Windows-melding, buiten de app om — werkt ook met de achtergrondservice en een gesloten venster.",
-            "Also sends a Windows notification, outside the app — works with the background service and a closed window too."));
+            "Een Windows-melding, buiten de app om — werkt ook met de achtergrondservice en een gesloten venster.",
+            "A Windows notification, outside the app — works with the background service and a closed window too."));
 
         // About
         AboutTitle.Text = t("Over", "About");
