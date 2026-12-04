@@ -4,7 +4,7 @@
 ; ..\DropUninstaller\bin\Release\publish-v5\DropUninstaller.exe
 
 #define MyAppName "Drop Uninstaller"
-#define MyAppVersion "1.46.10"
+#define MyAppVersion "1.46.11"
 #define MyAppPublisher "redubbledd1-ops"
 #define MyAppExeName "DropUninstaller.exe"
 ; Stable, not version-suffixed — a hand-maintained "publish-vNNN" name is
