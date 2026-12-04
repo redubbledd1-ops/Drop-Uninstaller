@@ -88,6 +88,10 @@ public sealed class AppSettings
         new DriveFullWarning { Drive = "C", Enabled = true, PercentFull = 95 }
     };
 
+    /// Checks GitHub for a new release on every normal start-up (Settings >
+    /// General), offering to download and install it. On by default.
+    public bool AutoCheckForUpdates { get; set; } = true;
+
     /// Background service (see BackgroundHost / TrayService): keeps the app
     /// running in the system tray and starts it with Windows, so auto delete
     /// and the Recycle Bin icon keep working with the window closed.

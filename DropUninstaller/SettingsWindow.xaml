@@ -151,12 +151,6 @@
                     <TextBlock x:Name="NavHistoryText"/>
                 </StackPanel>
             </RadioButton>
-            <RadioButton x:Name="NavBackgroundButton" GroupName="SettingsNav" Style="{StaticResource NavItemStyle}" Checked="Nav_Checked">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Style="{StaticResource NavIconStyle}" Text="&#xE895;"/>
-                    <TextBlock x:Name="NavBackgroundText"/>
-                </StackPanel>
-            </RadioButton>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -245,6 +239,36 @@
                                 <ComboBoxItem x:Name="AutoRefresh30Item" Tag="30"/>
                                 <ComboBoxItem x:Name="AutoRefresh60Item" Tag="60"/>
                             </ComboBox>
+                        </ContentControl>
+                    </Grid>
+                </Border>
+                <Border Style="{StaticResource RowStyle}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,18,0">
+                            <TextBlock x:Name="AutoUpdateTitle" Style="{StaticResource RowTitleStyle}"/>
+                            <TextBlock x:Name="AutoUpdateHint" Style="{StaticResource RowHintStyle}"/>
+                        </StackPanel>
+                        <ContentControl Grid.Column="1" VerticalAlignment="Center" Focusable="False" IsTabStop="False">
+                            <CheckBox x:Name="AutoUpdateCheckBox" Style="{StaticResource SwitchStyle}" Checked="AutoUpdateCheckBox_Changed" Unchecked="AutoUpdateCheckBox_Changed"/>
+                        </ContentControl>
+                    </Grid>
+                </Border>
+                <Border Style="{StaticResource RowStyle}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,18,0">
+                            <TextBlock x:Name="BackgroundServiceTitle" Style="{StaticResource RowTitleStyle}"/>
+                            <TextBlock x:Name="BackgroundServiceHint" Style="{StaticResource RowHintStyle}"/>
+                        </StackPanel>
+                        <ContentControl Grid.Column="1" VerticalAlignment="Center" Focusable="False" IsTabStop="False">
+                            <CheckBox x:Name="BackgroundServiceCheckBox" Style="{StaticResource SwitchStyle}" Checked="BackgroundServiceCheckBox_Changed" Unchecked="BackgroundServiceCheckBox_Changed"/>
                         </ContentControl>
                     </Grid>
                 </Border>
@@ -504,30 +528,6 @@
                 </StackPanel>
             </Border>
         </StackPanel>
-        <StackPanel x:Name="PageBackground" Visibility="Collapsed">
-            <TextBlock x:Name="BackgroundTitle" Style="{StaticResource PageTitleStyle}"/>
-            <TextBlock x:Name="BackgroundSub" Style="{StaticResource PageSubStyle}"/>
-            <Border Height="8"/>
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel>
-                <Border Style="{StaticResource RowStyle}" BorderThickness="0">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,18,0">
-                            <TextBlock x:Name="BackgroundServiceTitle" Style="{StaticResource RowTitleStyle}"/>
-                            <TextBlock x:Name="BackgroundServiceHint" Style="{StaticResource RowHintStyle}"/>
-                        </StackPanel>
-                        <ContentControl Grid.Column="1" VerticalAlignment="Center" Focusable="False" IsTabStop="False">
-                            <CheckBox x:Name="BackgroundServiceCheckBox" Style="{StaticResource SwitchStyle}" Checked="BackgroundServiceCheckBox_Changed" Unchecked="BackgroundServiceCheckBox_Changed"/>
-                        </ContentControl>
-                    </Grid>
-                </Border>
-                </StackPanel>
-            </Border>
-        </StackPanel>
         <StackPanel x:Name="PageAbout" Visibility="Collapsed">
             <TextBlock x:Name="AboutTitle" Style="{StaticResource PageTitleStyle}"/>
             <TextBlock x:Name="AboutSub" Style="{StaticResource PageSubStyle}"/>
@@ -538,6 +538,7 @@
                     <StackPanel>
                         <TextBlock x:Name="AboutIntroTitle" Style="{StaticResource RowTitleStyle}" Text="Drop Uninstaller"/>
                         <TextBlock x:Name="AboutIntroText" TextWrapping="Wrap" FontSize="13" LineHeight="20" Margin="0,6,0,0"/>
+                        <TextBlock x:Name="AboutFeaturesText" TextWrapping="Wrap" FontSize="13" LineHeight="20" Margin="0,10,0,0"/>
                         <TextBlock x:Name="AboutCreditText" Style="{StaticResource RowHintStyle}" Margin="0,10,0,0"/>
                     </StackPanel>
                 </Border>
