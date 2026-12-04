@@ -63,9 +63,16 @@ public partial class MainWindow : Window
         // full list window has nothing useful to show for this quick action, so keep
         // it out of the way (minimized, not full-screen in the user's face) and only
         // surface the confirm dialog itself.
-        var arg = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault();
+        var arg = Environment.GetCommandLineArgs().Skip(1)
+            .FirstOrDefault(a => !a.Equals(BackgroundHost.BackgroundArg, StringComparison.OrdinalIgnoreCase));
         if (arg is not null)
             WindowState = WindowState.Minimized;
+
+        StartedInBackground = arg is null && _settings.BackgroundService &&
+            Environment.GetCommandLineArgs().Skip(1).Any(a => a.Equals(BackgroundHost.BackgroundArg, StringComparison.OrdinalIgnoreCase));
+
+        // A shutdown/logoff must never be blocked by "close = hide to tray".
+        Application.Current.SessionEnding += (_, _) => _reallyExit = true;
 
         AppsListView.ItemsSource = _results;
         _resultsView = CollectionViewSource.GetDefaultView(_results);
@@ -94,7 +101,9 @@ public partial class MainWindow : Window
         // the registry/Start Menu scan at all — skip it so a simple delete
         // stays instant instead of paying for a full rescan first.
         var needsAppList = arg is null || LooksLikeProgram(arg);
-        if (needsAppList && arg is null)
+        // (Started at login in the background there's nobody to show it to —
+        // the Activated handler below rescans when the window is first opened.)
+        if (needsAppList && arg is null && !StartedInBackground)
             Rescan();
 
         if (arg is null)
@@ -130,7 +139,7 @@ public partial class MainWindow : Window
         else
         {
             MainTabControl.SelectedItem = _settings.StartPage == "recyclebin" ? RecycleBinTab : AppsTab;
-            if (_settings.StartPage == "recyclebin")
+            if (_settings.StartPage == "recyclebin" && !StartedInBackground)
                 RefreshRecycleBinList();
 
             // Keep the registry entry in sync with the saved setting on every
@@ -140,10 +149,16 @@ public partial class MainWindow : Window
 
             // Same reasoning as the context-menu sync above: only a normal
             // launch (no drop-to-delete argument) should ever show this.
-            CheckForUpdatesOnStartup();
+            // Started at login without a window (background service), the
+            // question waits until the window is first opened from the tray.
+            if (StartedInBackground)
+                _updateCheckPending = true;
+            else
+                CheckForUpdatesOnStartup();
 
             StartAutoDelete();
             StartBinIcon();
+            ApplyBackgroundService();
             CleanLegacyHistory();
             _ = Task.Run(RecycleBinDrag.CleanStale);
         }
@@ -308,6 +323,172 @@ public partial class MainWindow : Window
         Loaded += (_, _) => RunAutoDelete();
     }
 
+    // ---- Background service (system tray) ----
+    // With Settings > Background service on, closing the window only hides it:
+    // the app keeps running in the tray, so auto delete and the Recycle Bin
+    // icon keep working. See BackgroundHost (single instance + start with
+    // Windows) and TrayService (the tray icon and its menu).
+    private TrayService? _tray;
+    private bool _reallyExit;
+    private bool _trayHintShown;
+    private bool _updateCheckPending;
+
+    /// True when this launch is the start-with-Windows one: no window.
+    public bool StartedInBackground { get; }
+
+    /// Called instead of Show() for that launch — the window is never shown
+    /// until the user opens it from the tray; the timers run regardless.
+    public void StartHidden()
+    {
+        if (_tray is null)
+        {
+            // Couldn't take the background role (another instance has it) —
+            // just behave like a normal launch.
+            Show();
+            return;
+        }
+
+        // Loaded never fires for a window that isn't shown, so kick off the
+        // two start-up jobs by hand.
+        UpdateBinIcon(true);
+        RunAutoDelete();
+    }
+
+    private void ApplyBackgroundService()
+    {
+        if (_settings.BackgroundService)
+        {
+            BackgroundHost.SetAutostart(true);
+
+            if (_tray is null && BackgroundHost.TryBecomeOwner(() => Dispatcher.BeginInvoke(new Action(ShowFromTray))))
+            {
+                _tray = new TrayService(ShowFromTray, EmptyBinFromTray, ExitFromTray);
+                _tray.ApplyTheme(_settings.Theme == "dark");
+                UpdateBinIcon(true);
+            }
+        }
+        else
+        {
+            BackgroundHost.SetAutostart(false);
+
+            if (_tray is not null)
+            {
+                _tray.Dispose();
+                _tray = null;
+                BackgroundHost.Release();
+            }
+        }
+    }
+
+    public void ShowFromTray()
+    {
+        if (!IsVisible)
+            Show();
+
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+
+        Activate();
+        // Windows may only flash the taskbar button for a window that
+        // activates itself — this makes it come to the front for real.
+        Topmost = true;
+        Topmost = false;
+
+        if (_updateCheckPending)
+        {
+            _updateCheckPending = false;
+            CheckForUpdatesOnStartup();
+        }
+
+        if (RecycleBinTab is not null && ReferenceEquals(MainTabControl.SelectedItem, RecycleBinTab))
+            RefreshRecycleBinList();
+    }
+
+    private void ExitFromTray()
+    {
+        _reallyExit = true;
+
+        // Take the tray icon away right now instead of leaving a ghost icon
+        // behind until the mouse passes over it.
+        _tray?.Dispose();
+        _tray = null;
+        BackgroundHost.Release();
+
+        Application.Current.Shutdown();
+    }
+
+    private async void EmptyBinFromTray()
+    {
+        var t = AppLocalization.T;
+        try
+        {
+            var status = await StaTask.Run(AutoDeleteService.ReadStatus);
+            if (status.Count == 0)
+            {
+                _tray?.ShowBalloon("Drop Uninstaller", t("De Prullenbak is al leeg.", "The Recycle Bin is already empty."));
+                return;
+            }
+
+            var message = t(
+                $"Prullenbak definitief legen?\n\n{status.Count} item(s) worden permanent verwijderd en kunnen niet worden teruggehaald.",
+                $"Permanently empty the Recycle Bin?\n\n{status.Count} item(s) will be permanently deleted and cannot be recovered.");
+            var title = t("Bevestig legen Prullenbak", "Confirm emptying Recycle Bin");
+
+            var answer = IsVisible
+                ? MessageBox.Show(this, message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
+                : MessageBox.Show(message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+
+            if (answer != MessageBoxResult.Yes)
+                return;
+
+            await StaTask.Run(() =>
+            {
+                new RecycleBinService().Empty();
+                return true;
+            });
+
+            _tray?.ShowBalloon("Drop Uninstaller", t("Prullenbak geleegd.", "Recycle Bin emptied."));
+            if (IsVisible)
+                RefreshRecycleBinList();
+            UpdateBinIcon(true);
+        }
+        catch (Exception ex)
+        {
+            _tray?.ShowBalloon("Drop Uninstaller",
+                t($"Kon Prullenbak niet legen: {ex.Message}", $"Could not empty Recycle Bin: {ex.Message}"));
+        }
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        // Background service on: the close button only hides the window.
+        if (_tray is not null && !_reallyExit && !Application.Current.Dispatcher.HasShutdownStarted)
+        {
+            e.Cancel = true;
+            Hide();
+
+            if (!_trayHintShown)
+            {
+                _trayHintShown = true;
+                _tray.ShowBalloon("Drop Uninstaller", AppLocalization.T(
+                    "Drop Uninstaller draait door in de achtergrond. Klik op dit icoon om te openen, of kies Afsluiten.",
+                    "Drop Uninstaller keeps running in the background. Click this icon to open it, or choose Exit."));
+            }
+
+            return;
+        }
+
+        base.OnClosing(e);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _tray?.Dispose();
+        _tray = null;
+        BackgroundHost.Release();
+        base.OnClosed(e);
+    }
+
     // ---- Window/taskbar icon that follows the Recycle Bin ----
     // Empty / filled / "!" (see BinIcon and Settings > Recycle Bin icon).
     // Re-checked every 30 seconds, and right away after anything that
@@ -345,18 +526,18 @@ public partial class MainWindow : Window
         _binIconUpdating = true;
         try
         {
-            BinIconState state;
-            if (_settings.DynamicIcon)
-            {
-                // Reads the bin on a background STA thread (COM) — sizes are
-                // cached per item, so repeat checks are cheap.
-                var status = await StaTask.Run(AutoDeleteService.ReadStatus);
-                state = BinIcon.Resolve(_settings, status.Count, status.Bytes);
-            }
-            else
-            {
-                state = BinIconState.Filled; // the regular app icon
-            }
+            // Reads the bin on a background STA thread (COM) — sizes are
+            // cached per item, so repeat checks are cheap. Needed for the
+            // dynamic icon and for the tray tooltip.
+            BinStatus? status = null;
+            if (_settings.DynamicIcon || _tray is not null)
+                status = await StaTask.Run(AutoDeleteService.ReadStatus);
+
+            var state = _settings.DynamicIcon && status is not null
+                ? BinIcon.Resolve(_settings, status.Count, status.Bytes)
+                : BinIconState.Filled; // the regular app icon
+
+            _tray?.SetStatus(state, status);
 
             if (state != _binIconState)
             {
@@ -449,6 +630,11 @@ public partial class MainWindow : Window
 
     private void AutoRefreshTimer_Tick(object? sender, EventArgs e)
     {
+        // Nobody is looking (window hidden in the tray) — don't read the
+        // Recycle Bin / app list every few seconds for nothing.
+        if (!IsVisible)
+            return;
+
         var interval = _settings.AutoRefreshIntervalSeconds;
         if (interval <= 0)
         {
@@ -1720,6 +1906,14 @@ public partial class MainWindow : Window
         if (!confirmed)
             return;
 
+        await InstallUpdateAsync(update);
+    }
+
+    /// Downloads and starts the installer for a found update (or opens the
+    /// release page when the release has no installer attached). Used by the
+    /// start-up prompt and by Settings > About.
+    public async Task InstallUpdateAsync(UpdateChecker.UpdateInfo update)
+    {
         if (string.IsNullOrWhiteSpace(update.InstallerUrl))
         {
             // No installer attached to this release — fall back to the
@@ -1740,7 +1934,13 @@ public partial class MainWindow : Window
             await UpdateChecker.DownloadAndRunInstallerAsync(update);
             // The installer closes and relaunches this app itself
             // (CloseApplications/RestartApplications in the .iss) — exit
-            // cleanly now rather than racing it.
+            // cleanly now rather than racing it. (With the background
+            // service on, the close button only hides the window — this
+            // has to be a real exit.)
+            _reallyExit = true;
+            _tray?.Dispose();
+            _tray = null;
+            BackgroundHost.Release();
             Application.Current.Shutdown();
         }
         catch (Exception ex)
@@ -1761,6 +1961,11 @@ public partial class MainWindow : Window
         AppDisplayOptions.Apply(_settings.ShowFileExtensions);
         ApplyLanguageTexts();
         ApplyTheme();
+
+        // Background service switched on/off, or language/theme changed.
+        ApplyBackgroundService();
+        _tray?.ApplyTexts();
+        _tray?.ApplyTheme(_settings.Theme == "dark");
 
         // Rescan() otherwise skips the rebind when nothing in the scan
         // results changed — ShowFileExtensions only affects how the Name

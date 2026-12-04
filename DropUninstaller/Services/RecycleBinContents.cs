@@ -22,7 +22,18 @@ public sealed class RecycleBinItem
 /// order.
 public static class RecycleBinContents
 {
+    /// Only one thread at a time may enumerate the bin through the Shell
+    /// (list refresh, the icon check, auto delete): overlapping reads made
+    /// the Shell throw now and then.
+    public static readonly object BinLock = new();
+
     public static List<RecycleBinItem> List()
+    {
+        lock (BinLock)
+            return ListCore();
+    }
+
+    private static List<RecycleBinItem> ListCore()
     {
         var items = new List<RecycleBinItem>();
 
@@ -40,15 +51,24 @@ public static class RecycleBinContents
 
         for (var i = 0; i < count; i++)
         {
-            dynamic item = folderItems.Item(i);
-            items.Add(new RecycleBinItem
+            try
             {
-                Name = (string)bin.GetDetailsOf(item, 0),
-                OriginalLocation = (string)bin.GetDetailsOf(item, 1),
-                DeletedAt = (string)bin.GetDetailsOf(item, 2),
-                Size = (string)bin.GetDetailsOf(item, 3),
-                Path = (string)item.Path
-            });
+                dynamic item = folderItems.Item(i);
+                items.Add(new RecycleBinItem
+                {
+                    Name = (string)bin.GetDetailsOf(item, 0),
+                    OriginalLocation = (string)bin.GetDetailsOf(item, 1),
+                    DeletedAt = (string)bin.GetDetailsOf(item, 2),
+                    Size = (string)bin.GetDetailsOf(item, 3),
+                    Path = (string)item.Path
+                });
+            }
+            catch
+            {
+                // An item that vanished while we were reading (restored or
+                // deleted in the meantime) — skip it instead of failing the
+                // whole list.
+            }
         }
 
         return items;

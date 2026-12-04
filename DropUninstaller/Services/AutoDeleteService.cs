@@ -200,6 +200,12 @@ public static class AutoDeleteService
 
     private static List<BinEntry> ReadBin(bool withDetails = true)
     {
+        lock (RecycleBinContents.BinLock)
+            return ReadBinCore(withDetails);
+    }
+
+    private static List<BinEntry> ReadBinCore(bool withDetails)
+    {
         var entries = new List<BinEntry>();
 
         var shellType = Type.GetTypeFromProgID("Shell.Application");

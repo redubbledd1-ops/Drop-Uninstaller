@@ -47,8 +47,8 @@ Name: "contextmenu"; Description: "'Verwijder app' tonen bij rechtermuisklik op 
 Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: startmenuicon
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: startmenuicon; Check: NoStartMenuShortcutYet
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; Check: NoDesktopShortcutYet
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Parameters: "/setcontextmenu=1"; Flags: runhidden; Check: WizardIsTaskSelected('contextmenu')
@@ -56,6 +56,20 @@ Filename: "{app}\{#MyAppExeName}"; Parameters: "/setcontextmenu=0"; Flags: runhi
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+// On an update the shortcuts are left alone when they already exist.
+// Re-creating the .lnk made Windows put the desktop icon back in the top-left
+// corner instead of where the user had placed it (and it would also throw
+// away the Recycle Bin icon the app writes into the shortcut).
+function NoDesktopShortcutYet: Boolean;
+begin
+  Result := not FileExists(ExpandConstant('{autodesktop}\{#MyAppName}.lnk'));
+end;
+
+function NoStartMenuShortcutYet: Boolean;
+begin
+  Result := not FileExists(ExpandConstant('{group}\{#MyAppName}.lnk'));
+end;
+
 // Pinning to the taskbar has no supported public API on Windows 10/11 — this
 // uses the shell's "Aan taakbalk vastmaken" context-menu verb via automation,
 // the same unsupported trick every installer that offers this relies on.
@@ -110,5 +124,7 @@ begin
   begin
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\exefile\shell\DropUninstall');
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\lnkfile\shell\DropUninstall');
+    // "Start with Windows" entry of the background service (see BackgroundHost.cs).
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'DropUninstaller');
   end;
 end;

@@ -76,6 +76,12 @@ public sealed class AppSettings
     public int IconOverflowValue { get; set; } = 5;
     public string IconOverflowUnit { get; set; } = "GB";
 
+    /// Background service (see BackgroundHost / TrayService): keeps the app
+    /// running in the system tray and starts it with Windows, so auto delete
+    /// and the Recycle Bin icon keep working with the window closed.
+    /// Off by default.
+    public bool BackgroundService { get; set; }
+
     public static AppSettings Load()
     {
         try
