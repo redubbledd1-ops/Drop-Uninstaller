@@ -19,6 +19,7 @@ public static class ThemeColors
             // of just removing (which would fall back to that stark white).
             var lightWindow = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(240, 240, 240));
             var lightControlLight = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(250, 250, 250));
+            var lightControl = lightControlLight;
             var lightControlDark = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(160, 160, 160));
             var lightControlDarkDark = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(105, 105, 105));
             var lightHighlight = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(205, 232, 255));
@@ -28,7 +29,7 @@ public static class ThemeColors
 
             resources[System.Windows.SystemColors.WindowBrushKey] = lightWindow;
             resources[System.Windows.SystemColors.WindowTextBrushKey] = black;
-            resources[System.Windows.SystemColors.ControlBrushKey] = lightWindow;
+            resources[System.Windows.SystemColors.ControlBrushKey] = lightControl;
             resources[System.Windows.SystemColors.ControlTextBrushKey] = black;
             resources[System.Windows.SystemColors.ControlLightBrushKey] = lightControlLight;
             resources[System.Windows.SystemColors.ControlLightLightBrushKey] = lightControlLight;
@@ -45,11 +46,11 @@ public static class ThemeColors
         }
 
         var window = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0, 0, 0));
-        var control = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(24, 24, 24));
-        var controlLight = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(45, 45, 45));
-        var controlDark = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(60, 60, 60));
+        var control = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(11, 11, 11));
+        var controlLight = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(28, 28, 28));
+        var controlDark = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(44, 44, 44));
         var text = System.Windows.Media.Brushes.White;
-        var highlight = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(70, 70, 70));
+        var highlight = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(36, 36, 36));
         var gray = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(140, 140, 140));
 
         resources[System.Windows.SystemColors.WindowBrushKey] = window;

@@ -1,7 +1,4 @@
 using System.Windows;
-using Brushes = System.Windows.Media.Brushes;
-using Color = System.Windows.Media.Color;
-using SolidColorBrush = System.Windows.Media.SolidColorBrush;
 
 namespace DropUninstaller;
 
@@ -22,21 +19,9 @@ public partial class ConfirmDialog : Window
         YesButton.Content = yesText;
         NoButton.Content = noText;
 
-        Background = dark ? Brushes.Black : new SolidColorBrush(Color.FromRgb(240, 240, 240));
-        Foreground = dark ? Brushes.White : Brushes.Black;
-        MessageText.Foreground = Foreground;
-
-        if (!dark)
-            return;
-
-        var style = (Style)FindResource("DarkButtonStyle");
-        var buttonBg = new SolidColorBrush(Color.FromRgb(24, 24, 24));
-        foreach (var button in new[] { YesButton, NoButton })
-        {
-            button.Style = style;
-            button.Background = buttonBg;
-            button.Foreground = Brushes.White;
-        }
+        // Colours follow the app theme (AppTheme / Styles/Theme.xaml); the
+        // dark flag is no longer needed here but callers still pass it.
+        _ = dark;
     }
 
     private void YesButton_Click(object sender, RoutedEventArgs e)

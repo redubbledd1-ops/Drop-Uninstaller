@@ -88,9 +88,8 @@ public partial class MainWindow : Window
         // every ComboBox in SettingsWindow.
         AppsCategoryComboBox.Loaded += (_, _) =>
         {
-            // Named "PART_Popup" in the stock Fluent template (light mode)
-            // but "Popup" in the custom DarkComboBoxStyle template (dark
-            // mode, see Window.Resources) — try both.
+            // Named "PART_Popup" in the shared ComboBox template
+            // (Styles/Theme.xaml); "Popup" is only tried as a fallback.
             var popup = AppsCategoryComboBox.Template.FindName("PART_Popup", AppsCategoryComboBox) as System.Windows.Controls.Primitives.Popup
                 ?? AppsCategoryComboBox.Template.FindName("Popup", AppsCategoryComboBox) as System.Windows.Controls.Primitives.Popup;
             if (popup is not null)
@@ -1129,59 +1128,22 @@ public partial class MainWindow : Window
                entry.Name.Contains(SearchBox.Text, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// Applies "full black" dark mode directly on the controls that have
-    /// their own opaque default backgrounds (Window chrome's own Foreground
-    /// cascades to plain TextBlocks, but TextBox/ListView/Button templates
-    /// don't inherit it automatically).
+    /// Colours and control styles come from the shared theme (AppTheme +
+    /// Styles/Theme.xaml): brushes live on Application.Resources and the
+    /// styles are implicit, so the only things left to do per window are the
+    /// system brushes of classic controls, the column-header style (it has to
+    /// be handed to each GridView) and the "history tab usable" check.
     private void ApplyTheme()
     {
         var dark = _settings.Theme == "dark";
 
+        AppTheme.Apply(dark);
         ThemeColors.Apply(Resources, dark);
-        // A ContextMenu's submenu Popup doesn't reliably inherit resources
-        // through the Popup boundary from the window's logical tree, so the
-        // same override is applied directly on the menu's own Resources too.
-        ThemeColors.Apply(RecycleBinContextMenu.Resources, dark);
 
-        Background = dark ? System.Windows.Media.Brushes.Black : new SolidColorBrush(System.Windows.Media.Color.FromRgb(240, 240, 240));
-        Foreground = dark ? System.Windows.Media.Brushes.White : System.Windows.Media.Brushes.Black;
-
-        // On top of the Fluent dark palette (which defaults to a dark gray),
-        // push every opaque surface down to near-black as requested. Light
-        // mode gets a softer off-white instead of the Fluent theme's stark
-        // pure-white, closer to the classic Aero look.
-        var controlBg = dark
-            ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(14, 14, 14))
-            : new SolidColorBrush(System.Windows.Media.Color.FromRgb(250, 250, 250));
-        var controlFg = dark ? System.Windows.Media.Brushes.White : System.Windows.Media.Brushes.Black;
-
-        SearchBox.Background = controlBg;
-        SearchBox.Foreground = controlFg;
-        AppsListView.Background = controlBg;
-        AppsListView.Foreground = controlFg;
-        RecycleBinListView.Background = controlBg;
-        RecycleBinListView.Foreground = controlFg;
-        RecycleBinIconsView.Background = controlBg;
-        RecycleBinIconsView.Foreground = controlFg;
-        MainTabControl.Background = Background;
-
-        foreach (var button in new ContentControl[]
-                 {
-                     OpenRecycleBinButton, EmptyRecycleBinButton,
-                     RefreshButton, UninstallButton, SettingsButton
-                 })
-        {
-            button.Background = controlBg;
-            button.Foreground = controlFg;
-        }
-
-        DeletedAppsListView.Background = controlBg;
-        DeletedAppsListView.Foreground = controlFg;
-
-        var darkTabStyle = dark ? (Style)FindResource("DarkTabItemStyle") : null;
-        AppsTab.Style = darkTabStyle;
-        RecycleBinTab.Style = darkTabStyle;
-        DeletedAppsTab.Style = darkTabStyle;
+        var headerStyle = (Style)FindResource("DropGridViewHeaderStyle");
+        ((GridView)AppsListView.View).ColumnHeaderContainerStyle = headerStyle;
+        ((GridView)RecycleBinListView.View).ColumnHeaderContainerStyle = headerStyle;
+        ((GridView)DeletedAppsListView.View).ColumnHeaderContainerStyle = headerStyle;
 
         // With both retention settings at "Nooit" nothing is ever recorded,
         // so the tab would always be empty — hide it rather than show a
@@ -1191,89 +1153,6 @@ public partial class MainWindow : Window
         DeletedAppsTab.Visibility = deletedAppsTabUsable ? Visibility.Visible : Visibility.Collapsed;
         if (!deletedAppsTabUsable && ReferenceEquals(MainTabControl.SelectedItem, DeletedAppsTab))
             MainTabControl.SelectedItem = AppsTab;
-
-        AppsCategoryLabel.Foreground = controlFg;
-        AppsCategoryComboBox.Foreground = controlFg;
-        AppsCategoryComboBox.Style = dark ? (Style)FindResource("DarkComboBoxStyle") : null;
-
-        var darkHeaderStyle = dark ? (Style)FindResource("DarkGridViewHeaderStyle") : null;
-        ((GridView)AppsListView.View).ColumnHeaderContainerStyle = darkHeaderStyle;
-        ((GridView)RecycleBinListView.View).ColumnHeaderContainerStyle = darkHeaderStyle;
-        ((GridView)DeletedAppsListView.View).ColumnHeaderContainerStyle = darkHeaderStyle;
-
-        RecycleBinContextMenu.Background = controlBg;
-        RecycleBinContextMenu.Foreground = controlFg;
-        RecycleBinContextMenu.Style = dark ? (Style)FindResource("DarkContextMenuStyle") : null;
-
-        // Registering the style under the MenuItem type key makes it the
-        // implicit style for every MenuItem resolved through this menu's
-        // resource scope, top-level and nested submenu items alike.
-        if (dark)
-        {
-            RecycleBinContextMenu.Resources[typeof(MenuItem)] = FindResource("DarkMenuItemStyle");
-            RecycleBinContextMenu.Resources[typeof(Separator)] = FindResource("DarkMenuSeparatorStyle");
-        }
-        else
-        {
-            RecycleBinContextMenu.Resources.Remove(typeof(MenuItem));
-            RecycleBinContextMenu.Resources.Remove(typeof(Separator));
-        }
-
-        DeletedAppsContextMenu.Background = controlBg;
-        DeletedAppsContextMenu.Foreground = controlFg;
-        DeletedAppsContextMenu.Style = dark ? (Style)FindResource("DarkContextMenuStyle") : null;
-        if (dark)
-        {
-            DeletedAppsContextMenu.Resources[typeof(MenuItem)] = FindResource("DarkMenuItemStyle");
-            DeletedAppsContextMenu.Resources[typeof(Separator)] = FindResource("DarkMenuSeparatorStyle");
-        }
-        else
-        {
-            DeletedAppsContextMenu.Resources.Remove(typeof(MenuItem));
-            DeletedAppsContextMenu.Resources.Remove(typeof(Separator));
-        }
-
-        AppsContextMenu.Background = controlBg;
-        AppsContextMenu.Foreground = controlFg;
-        AppsContextMenu.Style = dark ? (Style)FindResource("DarkContextMenuStyle") : null;
-        if (dark)
-        {
-            AppsContextMenu.Resources[typeof(MenuItem)] = FindResource("DarkMenuItemStyle");
-            AppsContextMenu.Resources[typeof(Separator)] = FindResource("DarkMenuSeparatorStyle");
-        }
-        else
-        {
-            AppsContextMenu.Resources.Remove(typeof(MenuItem));
-            AppsContextMenu.Resources.Remove(typeof(Separator));
-        }
-
-        // Same implicit-style-by-type trick at Window scope: Button's
-        // hover/pressed chrome and ListViewItem's selected/hover chrome are
-        // both baked-in visual states that ignore plain property overrides,
-        // and ScrollBar is both hardcoded light and carries a native
-        // unthemed context menu — all three need a real template swap.
-        if (dark)
-        {
-            Resources[typeof(Button)] = FindResource("DarkButtonStyle");
-            Resources[typeof(ListViewItem)] = FindResource("DarkListViewItemStyle");
-            Resources[typeof(ListBoxItem)] = FindResource("DarkListBoxItemStyle");
-            Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = FindResource("DarkScrollBarStyle");
-            Resources[typeof(ScrollViewer)] = FindResource("DarkScrollViewerStyle");
-            // A ListView in GridView mode uses its own internal ScrollViewer
-            // style, keyed by GridView.GridViewScrollViewerStyleKey rather
-            // than resolved by type — the implicit ScrollViewer style above
-            // never reaches it, which is why its corner square stayed white.
-            Resources[System.Windows.Controls.GridView.GridViewScrollViewerStyleKey] = FindResource("DarkScrollViewerStyle");
-        }
-        else
-        {
-            Resources.Remove(typeof(Button));
-            Resources.Remove(typeof(ListViewItem));
-            Resources.Remove(typeof(ListBoxItem));
-            Resources.Remove(typeof(System.Windows.Controls.Primitives.ScrollBar));
-            Resources.Remove(typeof(ScrollViewer));
-            Resources.Remove(System.Windows.Controls.GridView.GridViewScrollViewerStyleKey);
-        }
     }
 
     private void Window_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateToolbarTextVisibility();

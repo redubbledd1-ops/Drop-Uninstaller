@@ -321,83 +321,14 @@ public partial class SettingsWindow : Window
 
     // ---- Theme ----
 
-    private static System.Windows.Media.SolidColorBrush Brush(string hex)
-    {
-        var brush = new System.Windows.Media.SolidColorBrush(
-            (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex));
-        brush.Freeze();
-        return brush;
-    }
-
     private void ApplyTheme()
     {
+        // Every colour and control style comes from the shared theme
+        // (Styles/Theme.xaml + AppTheme); switching it here restyles the
+        // main window behind this dialog live as well.
         var dark = _settings.Theme == "dark";
-
+        AppTheme.Apply(dark);
         ThemeColors.Apply(Resources, dark);
-
-        // Brushes used by the layout styles in the XAML (DynamicResource).
-        Resources["NavFg"] = Brush(dark ? "#9A9A9A" : "#555555");
-        Resources["NavFgSelected"] = Brush(dark ? "#FFFFFF" : "#000000");
-        Resources["NavSelectedBg"] = Brush(dark ? "#1C1C1C" : "#DCDCDC");
-        Resources["NavHoverBg"] = Brush(dark ? "#141414" : "#E8E8E8");
-        Resources["SidebarBorder"] = Brush(dark ? "#222222" : "#D6D6D6");
-        Resources["CardBg"] = Brush(dark ? "#111111" : "#FAFAFA");
-        Resources["CardBorder"] = Brush(dark ? "#262626" : "#D9D9D9");
-        Resources["Divider"] = Brush(dark ? "#222222" : "#E6E6E6");
-        Resources["HintFg"] = Brush(dark ? "#8A8A8A" : "#6D6D6D");
-        Resources["SectionFg"] = Brush(dark ? "#7A7A7A" : "#6D6D6D");
-        Resources["SwitchOffTrack"] = Brush(dark ? "#333333" : "#BDBDBD");
-        Resources["SwitchOffThumb"] = Brush(dark ? "#AAAAAA" : "#FFFFFF");
-        Resources["SwitchOnTrack"] = Brush(dark ? "#E8E8E8" : "#1A1A1A");
-        Resources["SwitchOnThumb"] = Brush(dark ? "#0A0A0A" : "#FFFFFF");
-
-        Background = dark ? Brush("#0A0A0A") : Brush("#F0F0F0");
-        Foreground = dark ? System.Windows.Media.Brushes.White : System.Windows.Media.Brushes.Black;
-
-        var controlFg = Foreground;
-
-        // Button's keyboard-focus/pressed chrome and ScrollBar's track/thumb
-        // are both baked-in Fluent visual states (the focus state in
-        // particular draws the system accent blue), same as elsewhere in
-        // the app — both need a real template swap, not a color override.
-        foreach (var button in new[] { RunNowButton, CheckUpdatesButton, InstallUpdateButton, OpenGitHubButton })
-        {
-            button.Style = dark ? (Style)FindResource("DarkButtonStyle") : null;
-            button.Background = dark
-                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(24, 24, 24))
-                : System.Windows.SystemColors.ControlBrush;
-            button.Foreground = controlFg;
-        }
-
-        if (dark)
-            RootScrollViewer.Resources[typeof(ScrollBar)] = FindResource("DarkScrollBarStyle");
-        else
-            RootScrollViewer.Resources.Remove(typeof(ScrollBar));
-
-        var darkComboStyle = dark ? (Style)FindResource("DarkComboBoxStyle") : null;
-        foreach (var comboBox in AllComboBoxes())
-        {
-            comboBox.Foreground = controlFg;
-            comboBox.Style = darkComboStyle;
-        }
-
-        foreach (var textBox in new[] { AgeValueTextBox, SizeValueTextBox, IconOverflowTextBox })
-        {
-            if (dark)
-            {
-                textBox.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(24, 24, 24));
-                textBox.Foreground = System.Windows.Media.Brushes.White;
-                textBox.CaretBrush = System.Windows.Media.Brushes.White;
-                textBox.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(85, 85, 85));
-            }
-            else
-            {
-                textBox.ClearValue(Control.BackgroundProperty);
-                textBox.ClearValue(Control.ForegroundProperty);
-                textBox.ClearValue(TextBoxBase.CaretBrushProperty);
-                textBox.ClearValue(Control.BorderBrushProperty);
-            }
-        }
     }
 
     private void ThemeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

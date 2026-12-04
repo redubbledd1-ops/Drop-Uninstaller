@@ -36,6 +36,9 @@ public partial class App : Application
 
         base.OnStartup(e);
 
+        // Brushes have to exist before the first window is created.
+        AppTheme.Apply(AppSettings.Load().Theme == "dark");
+
         var window = new MainWindow();
         MainWindow = window;
 

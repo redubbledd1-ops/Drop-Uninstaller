@@ -58,17 +58,21 @@ public sealed class TrayService : IDisposable
 
     public void ApplyTheme(bool dark)
     {
-        if (dark)
+        // Same palette as the windows (AppTheme), in both modes, so the
+        // tray menu matches the rest of the app.
+        var (back, hover, border, text) = AppTheme.TrayColors(dark);
+        _menu.Renderer = new WinForms.ToolStripProfessionalRenderer(new ThemedColors(back, hover, border))
         {
-            _menu.Renderer = new WinForms.ToolStripProfessionalRenderer(new DarkColors());
-            _menu.BackColor = Drawing.Color.FromArgb(24, 24, 24);
-            _menu.ForeColor = Drawing.Color.White;
-        }
-        else
+            RoundedEdges = false
+        };
+        _menu.BackColor = back;
+        _menu.ForeColor = text;
+        _menu.Font = new Drawing.Font("Segoe UI", 9.5f);
+        _menu.Padding = new WinForms.Padding(2);
+        foreach (WinForms.ToolStripItem item in _menu.Items)
         {
-            _menu.RenderMode = WinForms.ToolStripRenderMode.ManagerRenderMode;
-            _menu.ResetBackColor();
-            _menu.ResetForeColor();
+            item.ForeColor = text;
+            item.Padding = new WinForms.Padding(4, 5, 4, 5);
         }
     }
 
@@ -150,22 +154,31 @@ public sealed class TrayService : IDisposable
         _icons.Clear();
     }
 
-    private sealed class DarkColors : WinForms.ProfessionalColorTable
+    private sealed class ThemedColors : WinForms.ProfessionalColorTable
     {
-        private static readonly Drawing.Color Back = Drawing.Color.FromArgb(24, 24, 24);
-        private static readonly Drawing.Color Hover = Drawing.Color.FromArgb(55, 55, 55);
-        private static readonly Drawing.Color Border = Drawing.Color.FromArgb(85, 85, 85);
+        private readonly Drawing.Color _back, _hover, _border;
 
-        public override Drawing.Color ToolStripDropDownBackground => Back;
-        public override Drawing.Color ImageMarginGradientBegin => Back;
-        public override Drawing.Color ImageMarginGradientMiddle => Back;
-        public override Drawing.Color ImageMarginGradientEnd => Back;
-        public override Drawing.Color MenuBorder => Border;
-        public override Drawing.Color MenuItemBorder => Border;
-        public override Drawing.Color MenuItemSelected => Hover;
-        public override Drawing.Color MenuItemSelectedGradientBegin => Hover;
-        public override Drawing.Color MenuItemSelectedGradientEnd => Hover;
-        public override Drawing.Color SeparatorDark => Border;
-        public override Drawing.Color SeparatorLight => Border;
+        public ThemedColors(Drawing.Color back, Drawing.Color hover, Drawing.Color border)
+        {
+            _back = back;
+            _hover = hover;
+            _border = border;
+            UseSystemColors = false;
+        }
+
+        public override Drawing.Color ToolStripDropDownBackground => _back;
+        public override Drawing.Color ImageMarginGradientBegin => _back;
+        public override Drawing.Color ImageMarginGradientMiddle => _back;
+        public override Drawing.Color ImageMarginGradientEnd => _back;
+        public override Drawing.Color MenuBorder => _border;
+        public override Drawing.Color MenuItemBorder => _hover;
+        public override Drawing.Color MenuItemSelected => _hover;
+        public override Drawing.Color MenuItemSelectedGradientBegin => _hover;
+        public override Drawing.Color MenuItemSelectedGradientEnd => _hover;
+        public override Drawing.Color MenuItemPressedGradientBegin => _hover;
+        public override Drawing.Color MenuItemPressedGradientMiddle => _hover;
+        public override Drawing.Color MenuItemPressedGradientEnd => _hover;
+        public override Drawing.Color SeparatorDark => _border;
+        public override Drawing.Color SeparatorLight => _border;
     }
 }
