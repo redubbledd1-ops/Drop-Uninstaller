@@ -44,6 +44,7 @@ public partial class MainWindow : Window
         AppDisplayOptions.Apply(_settings.ShowFileExtensions);
 
         InitializeComponent();
+        ApplyWindowBounds();
         SetupColumns();
         ToolbarPanel.SizeChanged += (_, _) => UpdateToolbarTextVisibility();
         ApplyLanguageTexts();
@@ -605,8 +606,52 @@ public partial class MainWindow : Window
         }
     }
 
+    // Remembered across restarts in AppSettings (and — since that lives in
+    // %AppData%, not the install folder — across updates too).
+    private void ApplyWindowBounds()
+    {
+        Width = _settings.WindowWidth;
+        Height = _settings.WindowHeight;
+
+        if (_settings.WindowLeft is double left && _settings.WindowTop is double top &&
+            left + Width > SystemParameters.VirtualScreenLeft &&
+            left < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth &&
+            top + Height > SystemParameters.VirtualScreenTop &&
+            top < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight)
+        {
+            // Only trust a saved position that still lands on a connected
+            // monitor — e.g. a second screen may have been unplugged since.
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = left;
+            Top = top;
+        }
+
+        if (_settings.WindowMaximized)
+            WindowState = WindowState.Maximized;
+    }
+
+    private void SaveWindowBounds()
+    {
+        var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+        if (bounds.Width > 0 && bounds.Height > 0)
+        {
+            _settings.WindowWidth = bounds.Width;
+            _settings.WindowHeight = bounds.Height;
+            _settings.WindowLeft = bounds.Left;
+            _settings.WindowTop = bounds.Top;
+        }
+
+        _settings.WindowMaximized = WindowState == WindowState.Maximized;
+        _settings.Save();
+    }
+
     protected override void OnClosing(CancelEventArgs e)
     {
+        // Saved on every close, including "close just hides the window"
+        // below (background service on) — that's the only Closing most
+        // users ever see, since the process otherwise keeps running.
+        SaveWindowBounds();
+
         // Background service on: the close button only hides the window.
         if (_tray is not null && !_reallyExit && !Application.Current.Dispatcher.HasShutdownStarted)
         {

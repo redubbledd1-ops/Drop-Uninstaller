@@ -103,6 +103,24 @@ public sealed class AppSettings
     public string AppsSortBy { get; set; } = "";
     public bool AppsSortDescending { get; set; }
 
+    /// Main window size and position, remembered across restarts (and
+    /// survives app updates — this file lives in %AppData%, not the install
+    /// folder). Left/Top are null the first time the app ever runs, so it
+    /// opens at Windows' own default position.
+    public double WindowWidth { get; set; } = 1000;
+    public double WindowHeight { get; set; } = 684;
+    public double? WindowLeft { get; set; }
+    public double? WindowTop { get; set; }
+    public bool WindowMaximized { get; set; }
+
+    /// Column widths the user dragged, per list, as "List.Column" ids
+    /// (same ids as HiddenColumns) mapped to a pixel width.
+    public Dictionary<string, double> ColumnWidths { get; set; } = new();
+
+    /// Column order the user dragged, per list ("Apps", "Bin", "Deleted"),
+    /// as the ordered list of that list's column ids.
+    public Dictionary<string, List<string>> ColumnOrder { get; set; } = new();
+
     public static AppSettings Load()
     {
         try

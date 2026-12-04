@@ -6,7 +6,7 @@
         xmlns:local="clr-namespace:DropUninstaller"
         xmlns:conv="clr-namespace:DropUninstaller.Converters"
         mc:Ignorable="d"
-        Title="Drop Uninstaller" Height="450" Width="800"
+        Title="Drop Uninstaller" Height="684" Width="1000"
         Icon="Assets/app.ico"
         Background="{DynamicResource AppBg}" Foreground="{DynamicResource TextBr}"
         SizeChanged="Window_SizeChanged"
@@ -98,17 +98,17 @@
                             <ListView x:Name="RecycleBinListView" SelectionMode="Extended" KeyDown="RecycleBinList_KeyDown">
                                 <ListView.View>
                                     <GridView>
-                                        <GridViewColumn x:Name="BinIconColumn" Width="28">
+                                        <GridViewColumn x:Name="BinIconColumn" Width="35">
                                             <GridViewColumn.CellTemplate>
                                                 <DataTemplate>
                                                     <TextBlock Text="{Binding IconGlyph}" FontFamily="Segoe MDL2 Assets"/>
                                                 </DataTemplate>
                                             </GridViewColumn.CellTemplate>
                                         </GridViewColumn>
-                                        <GridViewColumn x:Name="BinNameColumn" DisplayMemberBinding="{Binding Name}" Width="260"/>
-                                        <GridViewColumn x:Name="BinLocationColumn" DisplayMemberBinding="{Binding OriginalLocation}" Width="280"/>
-                                        <GridViewColumn x:Name="BinDeletedAtColumn" DisplayMemberBinding="{Binding DeletedAt}" Width="170"/>
-                                        <GridViewColumn x:Name="BinSizeColumn" DisplayMemberBinding="{Binding Size}" Width="100"/>
+                                        <GridViewColumn x:Name="BinNameColumn" DisplayMemberBinding="{Binding Name}" Width="325"/>
+                                        <GridViewColumn x:Name="BinLocationColumn" DisplayMemberBinding="{Binding OriginalLocation}" Width="350"/>
+                                        <GridViewColumn x:Name="BinDeletedAtColumn" DisplayMemberBinding="{Binding DeletedAt}" Width="212"/>
+                                        <GridViewColumn x:Name="BinSizeColumn" DisplayMemberBinding="{Binding Size}" Width="125"/>
                                     </GridView>
                                 </ListView.View>
                             </ListView>
@@ -184,7 +184,7 @@
                         </ListView.ContextMenu>
                         <ListView.View>
                             <GridView>
-                                <GridViewColumn x:Name="IconColumn" Width="32">
+                                <GridViewColumn x:Name="IconColumn" Width="40">
                                     <GridViewColumn.CellTemplate>
                                         <DataTemplate>
                                             <Image Width="20" Height="20"
@@ -192,17 +192,17 @@
                                         </DataTemplate>
                                     </GridViewColumn.CellTemplate>
                                 </GridViewColumn>
-                                <GridViewColumn x:Name="NameColumn" Width="240">
+                                <GridViewColumn x:Name="NameColumn" Width="300">
                                     <GridViewColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding Converter={StaticResource AppDisplayNameConverter}}"/>
                                         </DataTemplate>
                                     </GridViewColumn.CellTemplate>
                                 </GridViewColumn>
-                                <GridViewColumn x:Name="StatusColumn" DisplayMemberBinding="{Binding Status}" Width="90"/>
-                                <GridViewColumn x:Name="InstallLocationColumn" DisplayMemberBinding="{Binding App.InstallLocation}" Width="260"/>
-                                <GridViewColumn x:Name="ShortcutColumn" DisplayMemberBinding="{Binding Shortcut.TargetPath}" Width="260"/>
-                                <GridViewColumn x:Name="ReasonColumn" DisplayMemberBinding="{Binding Reason}" Width="300"/>
+                                <GridViewColumn x:Name="StatusColumn" DisplayMemberBinding="{Binding Status}" Width="113"/>
+                                <GridViewColumn x:Name="InstallLocationColumn" DisplayMemberBinding="{Binding App.InstallLocation}" Width="325"/>
+                                <GridViewColumn x:Name="ShortcutColumn" DisplayMemberBinding="{Binding Shortcut.TargetPath}" Width="325"/>
+                                <GridViewColumn x:Name="ReasonColumn" DisplayMemberBinding="{Binding Reason}" Width="375"/>
                             </GridView>
                         </ListView.View>
                     </ListView>
@@ -228,16 +228,16 @@
                         </ListView.ContextMenu>
                         <ListView.View>
                             <GridView>
-                                <GridViewColumn x:Name="DeletedIconColumn" Width="28">
+                                <GridViewColumn x:Name="DeletedIconColumn" Width="35">
                                     <GridViewColumn.CellTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding IconGlyph}" FontFamily="Segoe MDL2 Assets"/>
                                         </DataTemplate>
                                     </GridViewColumn.CellTemplate>
                                 </GridViewColumn>
-                                <GridViewColumn x:Name="DeletedKindColumn" DisplayMemberBinding="{Binding Kind}" Width="100"/>
-                                <GridViewColumn x:Name="DeletedNameColumn" DisplayMemberBinding="{Binding Name}" Width="360"/>
-                                <GridViewColumn x:Name="DeletedAtColumn" DisplayMemberBinding="{Binding DeletedAt}" Width="170"/>
+                                <GridViewColumn x:Name="DeletedKindColumn" DisplayMemberBinding="{Binding Kind}" Width="125"/>
+                                <GridViewColumn x:Name="DeletedNameColumn" DisplayMemberBinding="{Binding Name}" Width="450"/>
+                                <GridViewColumn x:Name="DeletedAtColumn" DisplayMemberBinding="{Binding DeletedAt}" Width="212"/>
                             </GridView>
                         </ListView.View>
                     </ListView>
