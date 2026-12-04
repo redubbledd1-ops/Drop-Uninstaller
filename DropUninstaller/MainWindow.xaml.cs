@@ -1258,6 +1258,7 @@ public partial class MainWindow : Window
 
         AppTheme.Apply(dark);
         ThemeColors.Apply(Resources, dark);
+        TitleBar.Apply(this, dark);
 
         var headerStyle = (Style)FindResource("DropGridViewHeaderStyle");
         ((GridView)AppsListView.View).ColumnHeaderContainerStyle = headerStyle;

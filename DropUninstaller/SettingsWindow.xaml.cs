@@ -329,6 +329,9 @@ public partial class SettingsWindow : Window
         var dark = _settings.Theme == "dark";
         AppTheme.Apply(dark);
         ThemeColors.Apply(Resources, dark);
+        TitleBar.Apply(this, dark);
+        if (Owner is Window owner)
+            TitleBar.Apply(owner, dark);
     }
 
     private void ThemeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

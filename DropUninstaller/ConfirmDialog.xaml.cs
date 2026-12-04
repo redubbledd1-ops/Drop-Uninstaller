@@ -1,4 +1,5 @@
 using System.Windows;
+using DropUninstaller.Services;
 
 namespace DropUninstaller;
 
@@ -21,7 +22,7 @@ public partial class ConfirmDialog : Window
 
         // Colours follow the app theme (AppTheme / Styles/Theme.xaml); the
         // dark flag is no longer needed here but callers still pass it.
-        _ = dark;
+        TitleBar.Apply(this, dark);
     }
 
     private void YesButton_Click(object sender, RoutedEventArgs e)
