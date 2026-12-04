@@ -178,6 +178,28 @@ public sealed class TrayService : IDisposable
         public override Drawing.Color MenuItemPressedGradientBegin => _hover;
         public override Drawing.Color MenuItemPressedGradientMiddle => _hover;
         public override Drawing.Color MenuItemPressedGradientEnd => _hover;
+        // Every other highlight state of the toolstrip renderer defaults to
+        // the Windows accent blue; pin them to the same neutral grey.
+        public override Drawing.Color ButtonSelectedHighlight => _hover;
+        public override Drawing.Color ButtonSelectedHighlightBorder => _hover;
+        public override Drawing.Color ButtonSelectedBorder => _hover;
+        public override Drawing.Color ButtonSelectedGradientBegin => _hover;
+        public override Drawing.Color ButtonSelectedGradientMiddle => _hover;
+        public override Drawing.Color ButtonSelectedGradientEnd => _hover;
+        public override Drawing.Color ButtonPressedHighlight => _hover;
+        public override Drawing.Color ButtonPressedHighlightBorder => _hover;
+        public override Drawing.Color ButtonPressedBorder => _hover;
+        public override Drawing.Color ButtonPressedGradientBegin => _hover;
+        public override Drawing.Color ButtonPressedGradientMiddle => _hover;
+        public override Drawing.Color ButtonPressedGradientEnd => _hover;
+        public override Drawing.Color ButtonCheckedHighlight => _hover;
+        public override Drawing.Color ButtonCheckedHighlightBorder => _hover;
+        public override Drawing.Color ButtonCheckedGradientBegin => _hover;
+        public override Drawing.Color ButtonCheckedGradientMiddle => _hover;
+        public override Drawing.Color ButtonCheckedGradientEnd => _hover;
+        public override Drawing.Color CheckBackground => _hover;
+        public override Drawing.Color CheckSelectedBackground => _hover;
+        public override Drawing.Color CheckPressedBackground => _hover;
         public override Drawing.Color SeparatorDark => _border;
         public override Drawing.Color SeparatorLight => _border;
     }

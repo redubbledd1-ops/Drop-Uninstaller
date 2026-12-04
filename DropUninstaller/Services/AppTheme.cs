@@ -31,7 +31,7 @@ public static class AppTheme
         Set("ControlHoverBg",  "#1C1C1C", "#EBEBEB");
         Set("ControlPressedBg","#272727", "#DDDDDD");
         Set("SelectedBg",      "#242424", "#DCDCDC");
-        Set("SelectionBr",     "#4A4A4A", "#B7D6F5");
+        Set("SelectionBr",     "#4A4A4A", "#C4C4C4");
         Set("BorderBr",        "#2C2C2C", "#C6C6C6");
         Set("Divider",         "#1C1C1C", "#E3E3E3");
         Set("TextBr",          "#FFFFFF", "#000000");

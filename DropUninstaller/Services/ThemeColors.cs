@@ -22,7 +22,7 @@ public static class ThemeColors
             var lightControl = lightControlLight;
             var lightControlDark = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(160, 160, 160));
             var lightControlDarkDark = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(105, 105, 105));
-            var lightHighlight = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(205, 232, 255));
+            var lightHighlight = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(220, 220, 220));
             var lightInactiveHighlight = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(217, 217, 217));
             var lightGrayText = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(109, 109, 109));
             var black = System.Windows.Media.Brushes.Black;
@@ -42,6 +42,7 @@ public static class ThemeColors
             resources[System.Windows.SystemColors.InactiveSelectionHighlightTextBrushKey] = black;
             resources[System.Windows.SystemColors.MenuBrushKey] = lightWindow;
             resources[System.Windows.SystemColors.MenuTextBrushKey] = black;
+            SetNeutralAccent(resources, System.Windows.Media.Color.FromRgb(220, 220, 220), System.Windows.Media.Color.FromRgb(120, 120, 120));
             return;
         }
 
@@ -68,5 +69,17 @@ public static class ThemeColors
         resources[System.Windows.SystemColors.InactiveSelectionHighlightTextBrushKey] = text;
         resources[System.Windows.SystemColors.MenuBrushKey] = control;
         resources[System.Windows.SystemColors.MenuTextBrushKey] = text;
+        SetNeutralAccent(resources, System.Windows.Media.Color.FromRgb(36, 36, 36), System.Windows.Media.Color.FromRgb(110, 110, 110));
+    }
+
+    /// The Windows accent blue must not show up anywhere: selection and
+    /// hot-track colours (brushes AND the colour keys some templates read
+    /// directly) are pinned to neutral greys.
+    private static void SetNeutralAccent(ResourceDictionary resources, System.Windows.Media.Color highlight, System.Windows.Media.Color hotTrack)
+    {
+        resources[System.Windows.SystemColors.HighlightColorKey] = highlight;
+        resources[System.Windows.SystemColors.InactiveSelectionHighlightColorKey] = highlight;
+        resources[System.Windows.SystemColors.HotTrackColorKey] = hotTrack;
+        resources[System.Windows.SystemColors.HotTrackBrushKey] = new System.Windows.Media.SolidColorBrush(hotTrack);
     }
 }
