@@ -1,12 +1,17 @@
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 
 namespace DropUninstaller.Services;
 
 /// Column handling shared by the three list views: right-click a column
 /// header to show/hide columns (remembered in AppSettings.HiddenColumns),
 /// click a header to sort by it (the owner decides what sorting means; this
-/// class only reports the click and draws the ▲/▼ indicator).
+/// class only reports the click and draws the ▲/▼ indicator), drag a header
+/// to reorder (AppSettings.ColumnOrder) or drag a divider to resize
+/// (AppSettings.ColumnWidths).
 public sealed class ColumnSet
 {
     public sealed class Col
@@ -28,7 +33,13 @@ public sealed class ColumnSet
     private readonly GridView _view;
     private readonly AppSettings _settings;
     private readonly Action<string> _sort;
-    private readonly List<Col> _cols;
+    private List<Col> _cols;
+    private bool _applyingVisibility;
+
+    // Dragging a divider fires Width changes on every mouse move — batch
+    // those into one save shortly after the drag settles, rather than
+    // writing the settings file dozens of times a second.
+    private readonly DispatcherTimer _widthSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
 
     private string? _sortKey;
     private bool _descending;
@@ -41,10 +52,85 @@ public sealed class ColumnSet
         _sort = sort;
         _cols = cols.ToList();
 
+        ApplyColumnOrder();
+        ApplyColumnWidths();
+
         list.AddHandler(GridViewColumnHeader.ClickEvent, new RoutedEventHandler(OnHeaderClick));
+
+        _widthSaveTimer.Tick += (_, _) =>
+        {
+            _widthSaveTimer.Stop();
+            _settings.Save();
+        };
+
+        var widthProperty = DependencyPropertyDescriptor.FromProperty(GridViewColumn.WidthProperty, typeof(GridViewColumn));
+        foreach (var col in _cols)
+        {
+            var captured = col;
+            widthProperty?.AddValueChanged(col.Column, (_, _) => OnWidthChanged(captured));
+        }
 
         ApplyVisibility();
         RebuildMenu();
+
+        ((INotifyCollectionChanged)_view.Columns).CollectionChanged += OnColumnsCollectionChanged;
+    }
+
+    /// Reorders _cols to match a saved AppSettings.ColumnOrder entry, if
+    /// there is one. Columns not in the saved order (new ones added since)
+    /// keep their original relative order, appended at the end.
+    private void ApplyColumnOrder()
+    {
+        if (!_settings.ColumnOrder.TryGetValue(_listId, out var order))
+            return;
+
+        var byId = _cols.ToDictionary(c => c.Id);
+        var ordered = new List<Col>();
+        foreach (var id in order)
+            if (byId.Remove(id, out var col))
+                ordered.Add(col);
+        ordered.AddRange(byId.Values);
+
+        _cols = ordered;
+    }
+
+    private void ApplyColumnWidths()
+    {
+        foreach (var col in _cols)
+            if (_settings.ColumnWidths.TryGetValue(KeyOf(col), out var width) && width > 0)
+                col.Column.Width = width;
+    }
+
+    private void OnWidthChanged(Col col)
+    {
+        if (double.IsNaN(col.Column.Width))
+            return;
+
+        _settings.ColumnWidths[KeyOf(col)] = col.Column.Width;
+        _widthSaveTimer.Stop();
+        _widthSaveTimer.Start();
+    }
+
+    // The header row lets the user drag a column to a new position — that
+    // changes _view.Columns directly, bypassing ApplyVisibility.
+    private void OnColumnsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (_applyingVisibility)
+            return;
+
+        var byId = _cols.ToDictionary(c => c.Id);
+        var ordered = new List<Col>();
+        foreach (var column in _view.Columns)
+        {
+            var id = _cols.First(c => ReferenceEquals(c.Column, column)).Id;
+            if (byId.Remove(id, out var col))
+                ordered.Add(col);
+        }
+        ordered.AddRange(byId.Values); // hidden columns, kept at the end
+
+        _cols = ordered;
+        _settings.ColumnOrder[_listId] = _cols.Select(c => c.Id).ToList();
+        _settings.Save();
     }
 
     private string KeyOf(Col col) => $"{_listId}.{col.Id}";
@@ -95,9 +181,17 @@ public sealed class ColumnSet
         if (_view.Columns.SequenceEqual(wanted))
             return;
 
-        _view.Columns.Clear();
-        foreach (var column in wanted)
-            _view.Columns.Add(column);
+        _applyingVisibility = true;
+        try
+        {
+            _view.Columns.Clear();
+            foreach (var column in wanted)
+                _view.Columns.Add(column);
+        }
+        finally
+        {
+            _applyingVisibility = false;
+        }
     }
 
     private void OnHeaderClick(object sender, RoutedEventArgs e)
