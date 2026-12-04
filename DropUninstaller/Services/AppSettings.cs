@@ -92,6 +92,15 @@ public sealed class AppSettings
     /// General), offering to download and install it. On by default.
     public bool AutoCheckForUpdates { get; set; } = true;
 
+    /// Settings > Notifications: at every normal start, check for a problem
+    /// (a drive in DriveFullWarnings full enough, or the Recycle Bin bigger
+    /// than IconOverflowValue) and explain what's wrong, in the app and/or
+    /// as a Windows notification — see StartupNotifications. The in-app one
+    /// is on by default; the Windows one (useful with BackgroundService, but
+    /// works without it too) is off by default.
+    public bool NotifyInAppOnStartup { get; set; } = true;
+    public bool NotifyWindowsOnStartup { get; set; }
+
     /// Background service (see BackgroundHost / TrayService): keeps the app
     /// running in the system tray and starts it with Windows, so auto delete
     /// and the Recycle Bin icon keep working with the window closed.

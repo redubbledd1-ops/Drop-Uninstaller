@@ -170,6 +170,7 @@ public partial class MainWindow : Window
             EnsureEmptyBinVerb();
             CleanLegacyHistory();
             _ = Task.Run(RecycleBinDrag.CleanStale);
+            CheckStartupNotifications();
         }
 
         ApplyRecycleBinViewMode();
@@ -2020,6 +2021,39 @@ public partial class MainWindow : Window
         var errorText = string.Join("\n", errors);
         MessageBox.Show(this, AppLocalization.T($"Kon {errors.Count} bestand(en) niet verwijderen:\n{errorText}", $"Could not delete {errors.Count} file(s):\n{errorText}"),
             "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+    }
+
+    /// Settings > Notifications: at every normal start, explain anything
+    /// StartupNotifications found wrong (e.g. a drive almost full) — in the
+    /// app (skipped when started hidden in the background, since there's no
+    /// window to show it on), as a Windows notification, or both.
+    private async void CheckStartupNotifications()
+    {
+        if (!_settings.NotifyInAppOnStartup && !_settings.NotifyWindowsOnStartup)
+            return;
+
+        BinStatus? status = null;
+        try
+        {
+            status = await StaTask.Run(AutoDeleteService.ReadStatus);
+        }
+        catch
+        {
+            // Bin status is optional here — a drive-only problem still shows.
+        }
+
+        var problems = StartupNotifications.Collect(_settings, status);
+        if (problems.Count == 0)
+            return;
+
+        var title = AppLocalization.T("Drop Uninstaller — waarschuwing", "Drop Uninstaller — warning");
+        var message = string.Join("\n", problems);
+
+        if (_settings.NotifyWindowsOnStartup)
+            WindowsToast.Show(title, message, _tray);
+
+        if (_settings.NotifyInAppOnStartup && !StartedInBackground)
+            MessageBox.Show(this, message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     private async void CheckForUpdatesOnStartup()

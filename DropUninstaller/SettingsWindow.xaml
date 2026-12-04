@@ -151,6 +151,12 @@
                     <TextBlock x:Name="NavHistoryText"/>
                 </StackPanel>
             </RadioButton>
+            <RadioButton x:Name="NavNotificationsButton" GroupName="SettingsNav" Style="{StaticResource NavItemStyle}" Checked="Nav_Checked">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource NavIconStyle}" Text="&#xE7E7;"/>
+                    <TextBlock x:Name="NavNotificationsText"/>
+                </StackPanel>
+            </RadioButton>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -522,6 +528,45 @@
                                 <ComboBoxItem x:Name="ProgramRetentionForeverItem" Tag="-1"/>
                                 <ComboBoxItem x:Name="ProgramRetentionNeverItem" Tag="0"/>
                             </ComboBox>
+                        </ContentControl>
+                    </Grid>
+                </Border>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+        <StackPanel x:Name="PageNotifications" Visibility="Collapsed">
+            <TextBlock x:Name="NotificationsTitle" Style="{StaticResource PageTitleStyle}"/>
+            <TextBlock x:Name="NotificationsSub" Style="{StaticResource PageSubStyle}"/>
+            <Border Height="8"/>
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel>
+                <Border Style="{StaticResource RowStyle}" BorderThickness="0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,18,0">
+                            <TextBlock x:Name="NotifyInAppTitle" Style="{StaticResource RowTitleStyle}"/>
+                            <TextBlock x:Name="NotifyInAppHint" Style="{StaticResource RowHintStyle}"/>
+                        </StackPanel>
+                        <ContentControl Grid.Column="1" VerticalAlignment="Center" Focusable="False" IsTabStop="False">
+                            <CheckBox x:Name="NotifyInAppCheckBox" Style="{StaticResource SwitchStyle}" Checked="NotifyInAppCheckBox_Changed" Unchecked="NotifyInAppCheckBox_Changed"/>
+                        </ContentControl>
+                    </Grid>
+                </Border>
+                <Border Style="{StaticResource RowStyle}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,18,0">
+                            <TextBlock x:Name="NotifyWindowsTitle" Style="{StaticResource RowTitleStyle}"/>
+                            <TextBlock x:Name="NotifyWindowsHint" Style="{StaticResource RowHintStyle}"/>
+                        </StackPanel>
+                        <ContentControl Grid.Column="1" VerticalAlignment="Center" Focusable="False" IsTabStop="False">
+                            <CheckBox x:Name="NotifyWindowsCheckBox" Style="{StaticResource SwitchStyle}" Checked="NotifyWindowsCheckBox_Changed" Unchecked="NotifyWindowsCheckBox_Changed"/>
                         </ContentControl>
                     </Grid>
                 </Border>
