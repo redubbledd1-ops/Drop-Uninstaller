@@ -21,6 +21,8 @@ public static class ShortcutIconUpdater
             if (string.IsNullOrEmpty(exe) || !File.Exists(exe))
                 return false;
 
+            Log($"Applying {state} for {exe}");
+
             var wantedIcon = state switch
             {
                 BinIconState.Empty => ExtractIcon("app-empty.ico", "bin-empty.ico"),
@@ -56,11 +58,13 @@ public static class ShortcutIconUpdater
                     shortcut.IconLocation = wantedLocation;
                     shortcut.Save();
                     changed = true;
+                    Log($"Updated {lnk} -> {wantedLocation}");
                 }
-                catch
+                catch (Exception ex)
                 {
                     // One shortcut we can't read or write (e.g. the all-users
                     // desktop without admin rights) shouldn't stop the rest.
+                    Log($"Could not update {lnk}: {ex.Message}");
                 }
             }
 
@@ -72,33 +76,49 @@ public static class ShortcutIconUpdater
 
             return changed;
         }
-        catch
+        catch (Exception ex)
         {
+            Log($"Failed: {ex}");
             return false;
         }
     }
 
     private static IEnumerable<string> FindShortcuts()
     {
-        var folders = new[]
+        // Desktops: top level only (a recursive walk would crawl through
+        // every project folder lying on the desktop). Start menu: recursive,
+        // because shortcuts usually sit in a subfolder there.
+        var places = new (string Folder, bool Recurse)[]
         {
-            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory),
-            Environment.GetFolderPath(Environment.SpecialFolder.Programs),
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms)
+            (Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), false),
+            (Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), false),
+            (Environment.GetFolderPath(Environment.SpecialFolder.Programs), true),
+            (Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), true)
         };
 
-        foreach (var folder in folders.Where(f => !string.IsNullOrEmpty(f) && Directory.Exists(f)).Distinct(StringComparer.OrdinalIgnoreCase))
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (folder, recurse) in places)
         {
-            IEnumerable<string> files;
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder) || !seen.Add(folder))
+                continue;
+
+            List<string> files;
             try
             {
-                files = Directory.EnumerateFiles(folder, "*.lnk", SearchOption.AllDirectories).ToList();
+                files = Directory.EnumerateFiles(folder, "*.lnk", new EnumerationOptions
+                {
+                    RecurseSubdirectories = recurse,
+                    IgnoreInaccessible = true
+                }).ToList();
             }
-            catch
+            catch (Exception ex)
             {
+                Log($"Could not list {folder}: {ex.Message}");
                 continue;
             }
+
+            Log($"{folder}: {files.Count} shortcut(s)");
 
             foreach (var file in files)
                 yield return file;
@@ -133,6 +153,28 @@ public static class ShortcutIconUpdater
         catch
         {
             return null;
+        }
+    }
+
+    // Small log next to settings.json so it's easy to see what happened
+    // (%APPDATA%\DropUninstaller\icon-log.txt). Kept short: starts over at 100 KB.
+    internal static void Log(string message)
+    {
+        try
+        {
+            var path = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "DropUninstaller", "icon-log.txt");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+
+            if (File.Exists(path) && new FileInfo(path).Length > 100_000)
+                File.Delete(path);
+
+            File.AppendAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {message}{Environment.NewLine}");
+        }
+        catch
+        {
+            // Logging must never break anything.
         }
     }
 

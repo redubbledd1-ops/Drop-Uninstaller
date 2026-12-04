@@ -362,11 +362,18 @@ public partial class MainWindow : Window
             {
                 _binIconState = state;
                 Icon = BinIcon.Load(state);
+                ShortcutIconUpdater.Log($"Window icon -> {state}");
+
+                // Also point our own desktop / Start menu shortcuts at the
+                // matching icon (only while the app runs; with the setting
+                // off they go back to the regular icon).
+                _ = StaTask.Run(() => ShortcutIconUpdater.Apply(state));
             }
         }
-        catch
+        catch (Exception ex)
         {
             // Cosmetic only — keep the current icon.
+            ShortcutIconUpdater.Log($"Icon update failed: {ex}");
         }
         finally
         {
