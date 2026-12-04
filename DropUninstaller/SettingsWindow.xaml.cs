@@ -32,6 +32,7 @@ public partial class SettingsWindow : Window
             [NavBehaviorButton] = PageBehavior,
             [NavBinButton] = PageBin,
             [NavHistoryButton] = PageHistory,
+            [NavNotificationsButton] = PageNotifications,
             [NavAboutButton] = PageAbout
         };
 
@@ -66,6 +67,8 @@ public partial class SettingsWindow : Window
         BackgroundServiceCheckBox.IsChecked = _settings.BackgroundService;
         AutoUpdateCheckBox.IsChecked = _settings.AutoCheckForUpdates;
         DynamicIconCheckBox.IsChecked = _settings.DynamicIcon;
+        NotifyInAppCheckBox.IsChecked = _settings.NotifyInAppOnStartup;
+        NotifyWindowsCheckBox.IsChecked = _settings.NotifyWindowsOnStartup;
 
         LanguageComboBox.SelectedItem = _settings.Language switch
         {
@@ -179,6 +182,7 @@ public partial class SettingsWindow : Window
         NavBehaviorText.Text = t("Gedrag", "Behavior");
         NavBinText.Text = t("Prullenbak", "Recycle Bin");
         NavHistoryText.Text = t("Geschiedenis", "History");
+        NavNotificationsText.Text = t("Meldingen", "Notifications");
         NavAboutText.Text = t("Over", "About");
 
         // General
@@ -307,6 +311,22 @@ public partial class SettingsWindow : Window
         ProgramRetentionForeverItem.Content = t("Oneindig", "Forever");
         FileRetentionNeverItem.Content = t("Nooit (niet bewaren)", "Never (don't keep)");
         ProgramRetentionNeverItem.Content = t("Nooit (niet bewaren)", "Never (don't keep)");
+
+        // Notifications
+        NotificationsTitle.Text = t("Meldingen", "Notifications");
+        SetText(NotificationsSub, t(
+            "Waarschuwt bij het opstarten als er iets aan de hand is, bijvoorbeeld een schijf die bijna vol zit.",
+            "Warns at start-up if something's wrong, for example a drive that's almost full."));
+
+        NotifyInAppTitle.Text = t("Melding in de app", "In-app notification");
+        SetText(NotifyInAppHint, t(
+            "Toont bij het opstarten een duidelijke melding in de app zelf, in het gekozen taal.",
+            "Shows a clear message in the app itself at start-up, in the chosen language."));
+
+        NotifyWindowsTitle.Text = t("Windows-melding", "Windows notification");
+        SetText(NotifyWindowsHint, t(
+            "Stuurt daarnaast ook een Windows-melding, buiten de app om — werkt ook met de achtergrondservice en een gesloten venster.",
+            "Also sends a Windows notification, outside the app — works with the background service and a closed window too."));
 
         // About
         AboutTitle.Text = t("Over", "About");
@@ -760,6 +780,20 @@ public partial class SettingsWindow : Window
         // The main window starts/stops the tray icon and the "start with
         // Windows" entry when this dialog closes (SettingsButton_Click).
         _settings.BackgroundService = BackgroundServiceCheckBox.IsChecked == true;
+        _settings.Save();
+    }
+
+    // ---- Notifications ----
+
+    private void NotifyInAppCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        _settings.NotifyInAppOnStartup = NotifyInAppCheckBox.IsChecked == true;
+        _settings.Save();
+    }
+
+    private void NotifyWindowsCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        _settings.NotifyWindowsOnStartup = NotifyWindowsCheckBox.IsChecked == true;
         _settings.Save();
     }
 
