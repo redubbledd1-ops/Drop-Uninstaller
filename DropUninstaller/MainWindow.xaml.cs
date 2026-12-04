@@ -2024,6 +2024,9 @@ public partial class MainWindow : Window
 
     private async void CheckForUpdatesOnStartup()
     {
+        if (!_settings.AutoCheckForUpdates)
+            return;
+
         var update = await UpdateChecker.CheckForUpdateAsync();
         if (update is null)
             return;

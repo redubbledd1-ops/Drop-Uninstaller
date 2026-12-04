@@ -32,7 +32,6 @@ public partial class SettingsWindow : Window
             [NavBehaviorButton] = PageBehavior,
             [NavBinButton] = PageBin,
             [NavHistoryButton] = PageHistory,
-            [NavBackgroundButton] = PageBackground,
             [NavAboutButton] = PageAbout
         };
 
@@ -65,6 +64,7 @@ public partial class SettingsWindow : Window
         ContextMenuUninstallCheckBox.IsChecked = _settings.ContextMenuUninstall;
         ShowFileExtensionsCheckBox.IsChecked = _settings.ShowFileExtensions;
         BackgroundServiceCheckBox.IsChecked = _settings.BackgroundService;
+        AutoUpdateCheckBox.IsChecked = _settings.AutoCheckForUpdates;
         DynamicIconCheckBox.IsChecked = _settings.DynamicIcon;
 
         LanguageComboBox.SelectedItem = _settings.Language switch
@@ -179,7 +179,6 @@ public partial class SettingsWindow : Window
         NavBehaviorText.Text = t("Gedrag", "Behavior");
         NavBinText.Text = t("Prullenbak", "Recycle Bin");
         NavHistoryText.Text = t("Geschiedenis", "History");
-        NavBackgroundText.Text = t("Achtergrond", "Background");
         NavAboutText.Text = t("Over", "About");
 
         // General
@@ -214,6 +213,16 @@ public partial class SettingsWindow : Window
         AutoRefresh15Item.Content = t("Elke 15 seconden", "Every 15 seconds");
         AutoRefresh30Item.Content = t("Elke 30 seconden", "Every 30 seconds");
         AutoRefresh60Item.Content = t("Elke 60 seconden", "Every 60 seconds");
+
+        AutoUpdateTitle.Text = t("Automatisch zoeken naar updates", "Automatically check for updates");
+        SetText(AutoUpdateHint, t(
+            "Kijkt bij elke start op GitHub naar een nieuwe versie en biedt aan die te installeren.",
+            "Checks GitHub for a new version on every start and offers to install it."));
+
+        BackgroundServiceTitle.Text = t("Achtergrondservice (systeemvak)", "Background service (system tray)");
+        SetText(BackgroundServiceHint, t(
+            "Houdt Drop Uninstaller draaiend in het systeemvak naast de klok en start mee met Windows, zonder venster. Zo blijven automatisch opruimen en het prullenbak-icoon werken met het venster dicht. Het sluitkruisje verbergt dan alleen het venster; stoppen doe je via het tray-icoon > Afsluiten. Staat standaard uit.",
+            "Keeps Drop Uninstaller running in the system tray next to the clock and starts it with Windows, without a window. That way automatic cleanup and the Recycle Bin icon keep working with the window closed. The close button then only hides the window; quit via the tray icon > Exit. Off by default."));
 
         // Behavior
         BehaviorTitle.Text = t("Gedrag", "Behavior");
@@ -299,24 +308,26 @@ public partial class SettingsWindow : Window
         FileRetentionNeverItem.Content = t("Nooit (niet bewaren)", "Never (don't keep)");
         ProgramRetentionNeverItem.Content = t("Nooit (niet bewaren)", "Never (don't keep)");
 
-        // Background
-        BackgroundTitle.Text = t("Achtergrond", "Background");
-        SetText(BackgroundSub, t("Laat de app doorlopen met het venster dicht.", "Keep the app running with the window closed."));
-
-        BackgroundServiceTitle.Text = t("Achtergrondservice (systeemvak)", "Background service (system tray)");
-        SetText(BackgroundServiceHint, t(
-            "Houdt Drop Uninstaller draaiend in het systeemvak naast de klok en start mee met Windows, zonder venster. Zo blijven automatisch opruimen en het prullenbak-icoon werken met het venster dicht. Het sluitkruisje verbergt dan alleen het venster; stoppen doe je via het tray-icoon > Afsluiten. Staat standaard uit.",
-            "Keeps Drop Uninstaller running in the system tray next to the clock and starts it with Windows, without a window. That way automatic cleanup and the Recycle Bin icon keep working with the window closed. The close button then only hides the window; quit via the tray icon > Exit. Off by default."));
-
         // About
         AboutTitle.Text = t("Over", "About");
         SetText(AboutSub, t("Versie en updates.", "Version and updates."));
 
         AboutIntroText.Text = AboutInfo.LoadCachedOrFallback();
+        AboutFeaturesText.Text = t(
+            "Daarnaast: een Prullenbak-tab met zoeken, sorteren en een icoon- of lijstweergave; bestanden of mappen " +
+            "terugzetten of definitief verwijderen; automatisch oude of te grote inhoud opruimen; een rechtermuisknop-" +
+            "optie \"Uninstall with Drop Uninstaller\" op .exe's en snelkoppelingen; een taakbalk-icoon dat leeg, vol of " +
+            "(bijna) te vol laat zien — ook op basis van hoe vol een schijf zit; en een achtergrondservice die dit alles " +
+            "laat doorlopen zonder open venster.",
+            "Beyond that: a Recycle Bin tab with search, sorting and an icon or list view; restoring or permanently " +
+            "deleting files and folders; automatically cleaning up old or oversized contents; a right-click " +
+            "\"Uninstall with Drop Uninstaller\" option on .exe's and shortcuts; a taskbar icon that shows empty, full " +
+            "or (nearly) overflowing — including when a drive itself is getting full; and a background service that " +
+            "keeps all of this running without an open window.");
         AboutCreditText.Text = t("Gemaakt door Frank Vermeulen", "Created by Frank Vermeulen");
 
-        VersionTitle.Text = "Drop Uninstaller";
-        SetText(VersionHint, t($"Versie {UpdateChecker.CurrentVersion}", $"Version {UpdateChecker.CurrentVersion}"));
+        VersionTitle.Text = t("Versie", "Version");
+        SetText(VersionHint, $"v{UpdateChecker.CurrentVersion}");
         CheckUpdatesButton.Content = t("Zoek naar updates", "Check for updates");
 
         InstallUpdateTitle.Text = t("Nieuwe versie beschikbaar", "New version available");
@@ -736,7 +747,13 @@ public partial class SettingsWindow : Window
         _settings.Save();
     }
 
-    // ---- Background ----
+    // ---- General: auto-update, background service ----
+
+    private void AutoUpdateCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        _settings.AutoCheckForUpdates = AutoUpdateCheckBox.IsChecked == true;
+        _settings.Save();
+    }
 
     private void BackgroundServiceCheckBox_Changed(object sender, RoutedEventArgs e)
     {
