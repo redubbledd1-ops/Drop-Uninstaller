@@ -426,16 +426,26 @@
                         </StackPanel>
                         <ContentControl Grid.Column="1" VerticalAlignment="Center" Focusable="False" IsTabStop="False">
                             <StackPanel Orientation="Horizontal">
-                                <TextBox x:Name="IconOverflowTextBox" Width="58" MaxLength="6" Padding="4,3" VerticalContentAlignment="Center"
-                                         PreviewTextInput="IconOverflowTextBox_PreviewTextInput" TextChanged="IconOverflowTextBox_TextChanged" LostFocus="IconOverflowTextBox_LostFocus"/>
-                                <ComboBox x:Name="IconOverflowUnitComboBox" Width="110" Margin="8,0,0,0" SelectionChanged="IconOverflowUnitComboBox_SelectionChanged">
-                                    <ComboBoxItem Tag="MB" Content="MB"/>
-                                    <ComboBoxItem Tag="GB" Content="GB"/>
-                                </ComboBox>
+                                <StackPanel x:Name="IconOverflowPanel" Orientation="Horizontal">
+                                    <TextBox x:Name="IconOverflowTextBox" Width="58" MaxLength="6" Padding="4,3" VerticalContentAlignment="Center"
+                                             PreviewTextInput="IconOverflowTextBox_PreviewTextInput" TextChanged="IconOverflowTextBox_TextChanged" LostFocus="IconOverflowTextBox_LostFocus"/>
+                                    <ComboBox x:Name="IconOverflowUnitComboBox" Width="110" Margin="8,0,14,0" SelectionChanged="IconOverflowUnitComboBox_SelectionChanged">
+                                        <ComboBoxItem Tag="MB" Content="MB"/>
+                                        <ComboBoxItem Tag="GB" Content="GB"/>
+                                    </ComboBox>
+                                </StackPanel>
+                                <CheckBox x:Name="IconOverflowEnabledCheckBox" Style="{StaticResource SwitchStyle}" Checked="IconOverflowEnabledCheckBox_Changed" Unchecked="IconOverflowEnabledCheckBox_Changed"/>
                             </StackPanel>
                         </ContentControl>
                     </Grid>
                 </Border>
+                <Border Style="{StaticResource RowStyle}" BorderThickness="0">
+                    <StackPanel Margin="0,0,0,4">
+                        <TextBlock x:Name="DriveWarningsTitle" Style="{StaticResource RowTitleStyle}"/>
+                        <TextBlock x:Name="DriveWarningsHint" Style="{StaticResource RowHintStyle}"/>
+                    </StackPanel>
+                </Border>
+                <StackPanel x:Name="DriveWarningsPanel"/>
                 </StackPanel>
             </Border>
         </StackPanel>

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -106,6 +107,7 @@ public partial class SettingsWindow : Window
         SizeUnitComboBox.SelectedItem = SizeUnitComboBox.Items.Cast<ComboBoxItem>()
             .First(item => (string)item.Tag == (_settings.AutoDeleteMaxSizeUnit == "MB" ? "MB" : "GB"));
 
+        IconOverflowEnabledCheckBox.IsChecked = _settings.IconOverflowBySizeEnabled;
         IconOverflowTextBox.Text = _settings.IconOverflowValue.ToString();
         IconOverflowUnitComboBox.SelectedItem = IconOverflowUnitComboBox.Items.Cast<ComboBoxItem>()
             .First(item => (string)item.Tag == (_settings.IconOverflowUnit == "MB" ? "MB" : "GB"));
@@ -275,6 +277,13 @@ public partial class SettingsWindow : Window
         SetText(IconOverflowHint, t("Zodra de Prullenbak zo groot is, krijgt het icoon een !.",
             "Once the Recycle Bin is this big, the icon gets a !."));
 
+        DriveWarningsTitle.Text = t("Schijfruimte", "Drive space");
+        SetText(DriveWarningsHint, t(
+            "Los van de Prullenbak: zodra een schijf zo vol zit, krijgt het icoon een !.",
+            "Separate from the Recycle Bin: once a drive is this full, the icon gets a !."));
+
+        BuildDriveWarningRows();
+
         // History
         HistoryTitle.Text = t("Geschiedenis", "History");
         SetText(HistorySub, t("Hoe lang de lijst Verwijderd items bewaart.", "How long the Deleted list keeps items."));
@@ -416,10 +425,24 @@ public partial class SettingsWindow : Window
         SizePanel.Opacity = sizeOn ? 1 : 0.5;
 
         var iconOn = DynamicIconCheckBox.IsChecked == true;
-        foreach (var control in new Control[] { IconOverflowTextBox, IconOverflowUnitComboBox })
+        foreach (var control in new FrameworkElement[] { IconOverflowEnabledCheckBox, DriveWarningsPanel })
         {
             control.IsEnabled = iconOn;
             control.Opacity = iconOn ? 1 : 0.5;
+        }
+
+        var overflowOn = iconOn && IconOverflowEnabledCheckBox.IsChecked == true;
+        foreach (var control in new Control[] { IconOverflowTextBox, IconOverflowUnitComboBox })
+        {
+            control.IsEnabled = overflowOn;
+            control.Opacity = overflowOn ? 1 : 0.5;
+        }
+
+        foreach (var row in _driveRows)
+        {
+            var driveOn = iconOn && row.Enabled.IsChecked == true;
+            row.Percent.IsEnabled = driveOn;
+            row.Percent.Opacity = driveOn ? 1 : 0.5;
         }
     }
 
@@ -582,6 +605,114 @@ public partial class SettingsWindow : Window
             return;
 
         _settings.IconOverflowUnit = (string)item.Tag;
+        _settings.Save();
+    }
+
+    private void IconOverflowEnabledCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_loaded)
+            return;
+
+        _settings.IconOverflowBySizeEnabled = IconOverflowEnabledCheckBox.IsChecked == true;
+        _settings.Save();
+        UpdateEnabledStates();
+    }
+
+    // Generated per fixed drive the machine has (plus any drive already
+    // saved in settings but not currently present, e.g. unplugged) — unlike
+    // the rest of this window, these rows have no fixed x:Name in XAML.
+    private sealed class DriveWarningRow
+    {
+        public required CheckBox Enabled { get; init; }
+        public required TextBox Percent { get; init; }
+    }
+
+    private readonly List<DriveWarningRow> _driveRows = new();
+
+    private void BuildDriveWarningRows()
+    {
+        DriveWarningsPanel.Children.Clear();
+        _driveRows.Clear();
+
+        var drives = DriveInfo.GetDrives()
+            .Where(d => d.DriveType == DriveType.Fixed)
+            .Select(d => d.Name.Substring(0, 1).ToUpperInvariant())
+            .ToList();
+
+        foreach (var saved in _settings.DriveFullWarnings)
+            if (!drives.Contains(saved.Drive, StringComparer.OrdinalIgnoreCase))
+                drives.Add(saved.Drive.ToUpperInvariant());
+
+        foreach (var drive in drives.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(d => d))
+        {
+            var setting = _settings.DriveFullWarnings.FirstOrDefault(
+                w => string.Equals(w.Drive, drive, StringComparison.OrdinalIgnoreCase));
+            if (setting is null)
+            {
+                setting = new DriveFullWarning { Drive = drive, Enabled = false, PercentFull = 90 };
+                _settings.DriveFullWarnings.Add(setting);
+            }
+
+            var title = new TextBlock { Style = (Style)FindResource("RowTitleStyle"), Text = $"{drive}:" };
+
+            var percentBox = new TextBox
+            {
+                Width = 58,
+                MaxLength = 3,
+                Padding = new Thickness(4, 3, 4, 3),
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Text = setting.PercentFull.ToString()
+            };
+            percentBox.PreviewTextInput += NumberTextBox_PreviewTextInput;
+
+            var checkBox = new CheckBox
+            {
+                Style = (Style)FindResource("SwitchStyle"),
+                IsChecked = setting.Enabled,
+                Margin = new Thickness(12, 0, 0, 0)
+            };
+
+            var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            controls.Children.Add(percentBox);
+            controls.Children.Add(new TextBlock { Text = "%", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) });
+            controls.Children.Add(checkBox);
+
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(title, 0);
+            Grid.SetColumn(controls, 1);
+            title.VerticalAlignment = VerticalAlignment.Center;
+            grid.Children.Add(title);
+            grid.Children.Add(controls);
+
+            DriveWarningsPanel.Children.Add(new Border { Style = (Style)FindResource("RowStyle"), Child = grid });
+
+            checkBox.Checked += (_, _) => DriveWarningEnabledChanged(setting, checkBox);
+            checkBox.Unchecked += (_, _) => DriveWarningEnabledChanged(setting, checkBox);
+            percentBox.TextChanged += (_, _) => DriveWarningPercentChanged(setting, percentBox);
+            percentBox.LostFocus += (_, _) => percentBox.Text = setting.PercentFull.ToString();
+
+            _driveRows.Add(new DriveWarningRow { Enabled = checkBox, Percent = percentBox });
+        }
+    }
+
+    private void DriveWarningEnabledChanged(DriveFullWarning setting, CheckBox checkBox)
+    {
+        if (!_loaded)
+            return;
+
+        setting.Enabled = checkBox.IsChecked == true;
+        _settings.Save();
+        UpdateEnabledStates();
+    }
+
+    private void DriveWarningPercentChanged(DriveFullWarning setting, TextBox percentBox)
+    {
+        if (!_loaded || !int.TryParse(percentBox.Text, out var value) || value < 1 || value > 100)
+            return;
+
+        setting.PercentFull = value;
         _settings.Save();
     }
 

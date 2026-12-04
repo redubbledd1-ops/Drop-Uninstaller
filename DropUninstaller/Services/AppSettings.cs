@@ -71,10 +71,22 @@ public sealed class AppSettings
 
     /// The window/taskbar icon follows the Recycle Bin: empty, filled, or —
     /// once it holds IconOverflowValue IconOverflowUnit ("MB" or "GB") or
-    /// more — a red "!" warning icon. See BinIcon.
+    /// more, or a drive in DriveFullWarnings is full enough — a red "!"
+    /// warning icon. See BinIcon.
     public bool DynamicIcon { get; set; } = true;
+
+    /// Off by default — DriveFullWarnings (below) is the default "!" trigger.
+    public bool IconOverflowBySizeEnabled { get; set; }
     public int IconOverflowValue { get; set; } = 5;
     public string IconOverflowUnit { get; set; } = "GB";
+
+    /// Per-drive "!" warning once a drive is this full, independent of the
+    /// Recycle Bin's own contents. "C" starts on at 95%; other drives are
+    /// added (off, 90%) the first time Settings sees them.
+    public List<DriveFullWarning> DriveFullWarnings { get; set; } = new()
+    {
+        new DriveFullWarning { Drive = "C", Enabled = true, PercentFull = 95 }
+    };
 
     /// Background service (see BackgroundHost / TrayService): keeps the app
     /// running in the system tray and starts it with Windows, so auto delete
@@ -116,4 +128,12 @@ public sealed class AppSettings
         Directory.CreateDirectory(dir);
         File.WriteAllText(SettingsPath, JsonSerializer.Serialize(this));
     }
+}
+
+/// One drive's "!" threshold — see AppSettings.DriveFullWarnings.
+public sealed class DriveFullWarning
+{
+    public string Drive { get; set; } = "";
+    public bool Enabled { get; set; }
+    public int PercentFull { get; set; } = 90;
 }
