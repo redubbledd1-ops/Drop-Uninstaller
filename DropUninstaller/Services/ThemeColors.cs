@@ -78,7 +78,6 @@ public static class ThemeColors
     private static void SetNeutralAccent(ResourceDictionary resources, System.Windows.Media.Color highlight, System.Windows.Media.Color hotTrack)
     {
         resources[System.Windows.SystemColors.HighlightColorKey] = highlight;
-        resources[System.Windows.SystemColors.InactiveSelectionHighlightColorKey] = highlight;
         resources[System.Windows.SystemColors.HotTrackColorKey] = hotTrack;
         resources[System.Windows.SystemColors.HotTrackBrushKey] = new System.Windows.Media.SolidColorBrush(hotTrack);
     }
