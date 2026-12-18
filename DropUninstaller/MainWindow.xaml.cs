@@ -140,10 +140,14 @@ public partial class MainWindow : Window
             // comment), so without waiting for it here every quick drop-onto-
             // icon used to see an empty app list and come back "unmatched",
             // no matter what was actually installed.
-            Loaded += async (_, _) => { await RescanAsync(); ResolveAndUninstall(arg); Close(); };
+            _isQuickAction = true;
+            Loaded += async (_, _) => { await RescanAsync(); await ResolveAndUninstall(arg); await FinishQuickActionAsync(); };
         }
         else if (arg is not null)
-            Loaded += (_, _) => { ResolveAndUninstall(arg); Close(); };
+        {
+            _isQuickAction = true;
+            Loaded += async (_, _) => { await ResolveAndUninstall(arg); await FinishQuickActionAsync(); };
+        }
         else
         {
             MainTabControl.SelectedItem = _settings.StartPage == "recyclebin" ? RecycleBinTab : AppsTab;
@@ -1820,13 +1824,13 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void DropZone_Drop(object sender, DragEventArgs e)
+    private async void DropZone_Drop(object sender, DragEventArgs e)
     {
         if (_draggingFromBin || !e.Data.GetDataPresent(DataFormats.FileDrop))
             return;
 
         var paths = (string[])e.Data.GetData(DataFormats.FileDrop);
-        ResolveAndUninstall(paths);
+        await ResolveAndUninstall(paths);
         UpdateBinIcon(true);
     }
 
@@ -1877,7 +1881,7 @@ public partial class MainWindow : Window
     /// same bucket (e.g. "no registry match for any of these") produce ONE
     /// combined confirmation instead of N identical dialogs stacked on top
     /// of each other requiring N separate clicks.
-    private void ResolveAndUninstall(IReadOnlyList<string> dropped)
+    private async Task ResolveAndUninstall(IReadOnlyList<string> dropped)
     {
         var nonProgramFiles = new List<string>();
         var unmatchedFiles = new List<string>();
@@ -1947,11 +1951,11 @@ public partial class MainWindow : Window
             // per app (name, UninstallString, running-process warnings), so
             // there's no single combined message that could replace them.
             foreach (var row in matchedRows)
-                TryUninstall(row);
+                await TryUninstallAsync(row);
         }
     }
 
-    private void ResolveAndUninstall(string dropped) => ResolveAndUninstall(new[] { dropped });
+    private Task ResolveAndUninstall(string dropped) => ResolveAndUninstall(new[] { dropped });
 
     private void DeleteUnmatchedFiles(List<string> droppedPaths, List<string> displayPaths)
     {
@@ -2175,21 +2179,131 @@ public partial class MainWindow : Window
         Rescan();
     }
 
-    private void UninstallButton_Click(object sender, RoutedEventArgs e)
+    private async void UninstallButton_Click(object sender, RoutedEventArgs e)
     {
         var selected = AppsListView.SelectedItems.Cast<AppMatchResult>().ToList();
         if (selected.Count == 0)
             return;
 
         foreach (var app in selected)
-            TryUninstall(app);
+            await TryUninstallAsync(app);
     }
 
-    private void TryUninstall(AppMatchResult selected)
+    /// Makes sure the app isn't running before its uninstaller starts, the
+    /// way Task Manager's "End task" would: ask it to close (tray apps
+    /// included), and only if it's still there after that, offer to
+    /// terminate it — and only if Windows won't let us, send the user to
+    /// Task Manager. Returns false when the user chose to stop.
+    private async Task<bool> StopRunningAppAsync(InstalledApp app)
+    {
+        var processes = await Task.Run(() => new RunningProcessChecker().FindRunningProcesses(app));
+        if (processes.Count == 0)
+            return true;
+
+        try
+        {
+            string Names(IEnumerable<Process> list) =>
+                string.Join(", ", list.Select(p => SafeProcessName(p)).Distinct(StringComparer.OrdinalIgnoreCase));
+
+            var first = MessageBox.Show(this,
+                AppLocalization.T(
+                    $"'{app.DisplayName}' draait nog ({Names(processes)}).\n\n" +
+                    "Ja = afsluiten en dan verdergaan.\nNee = toch doorgaan terwijl het draait (kan resten of fouten geven).\nAnnuleren = stoppen.",
+                    $"'{app.DisplayName}' is still running ({Names(processes)}).\n\n" +
+                    "Yes = close it and continue.\nNo = continue anyway while it runs (may leave leftovers or cause errors).\nCancel = stop."),
+                AppLocalization.T("Programma draait nog", "Program is still running"),
+                MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Yes);
+
+            if (first == MessageBoxResult.Cancel)
+                return false;
+            if (first == MessageBoxResult.No)
+                return true;
+
+            var timeout = TimeSpan.FromSeconds(5);
+            List<Process> remaining;
+            using (new WaitCursor())
+                remaining = await ProcessStopper.CloseGracefullyAsync(processes, timeout);
+
+            while (remaining.Count > 0)
+            {
+                var next = MessageBox.Show(this,
+                    AppLocalization.T(
+                        $"'{app.DisplayName}' is na 5 seconden nog niet gesloten ({Names(remaining)}). Misschien vraagt het programma nog of je iets wilt opslaan — kijk even in de taakbalk.\n\n" +
+                        "Ja = geforceerd beëindigen, zoals 'Taak beëindigen' in Taakbeheer (niet-opgeslagen werk gaat verloren).\nNee = nog 5 seconden wachten.\nAnnuleren = stoppen.",
+                        $"'{app.DisplayName}' still hasn't closed after 5 seconds ({Names(remaining)}). It may be asking whether to save something — check the taskbar.\n\n" +
+                        "Yes = force it to stop, like 'End task' in Task Manager (unsaved work is lost).\nNo = wait another 5 seconds.\nCancel = stop."),
+                    AppLocalization.T("Programma sluit niet", "Program won't close"),
+                    MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.No);
+
+                if (next == MessageBoxResult.Cancel)
+                    return false;
+
+                if (next == MessageBoxResult.No)
+                {
+                    using (new WaitCursor())
+                        remaining = await ProcessStopper.WaitForExitAsync(remaining, timeout);
+                    continue;
+                }
+
+                using (new WaitCursor())
+                    remaining = await ProcessStopper.ForceStopAsync(remaining);
+
+                // Only what Windows refused to stop (running as administrator,
+                // a protected service) ends up here — Task Manager can.
+                while (remaining.Count > 0)
+                {
+                    var openTaskManager = MessageBox.Show(this,
+                        AppLocalization.T(
+                            $"Windows laat Drop Uninstaller '{Names(remaining)}' niet stoppen (het draait waarschijnlijk als beheerder).\n\n" +
+                            "OK = Taakbeheer openen. Beëindig daar het proces en klik daarna hier opnieuw op OK om verder te gaan.\nAnnuleren = stoppen.",
+                            $"Windows won't let Drop Uninstaller stop '{Names(remaining)}' (it's probably running as administrator).\n\n" +
+                            "OK = open Task Manager. End the process there, then click OK here again to continue.\nCancel = stop."),
+                        AppLocalization.T("Taakbeheer nodig", "Task Manager needed"),
+                        MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.OK);
+
+                    if (openTaskManager != MessageBoxResult.OK)
+                        return false;
+
+                    if (remaining.All(ProcessStopper.IsRunning))
+                        ProcessStopper.OpenTaskManager();
+
+                    remaining = remaining.Where(ProcessStopper.IsRunning).ToList();
+                }
+            }
+
+            return true;
+        }
+        finally
+        {
+            foreach (var process in processes)
+                process.Dispose();
+        }
+    }
+
+    private static string SafeProcessName(Process process)
+    {
+        try
+        {
+            return process.ProcessName + ".exe";
+        }
+        catch
+        {
+            return $"PID {process.Id}";
+        }
+    }
+
+    private sealed class WaitCursor : IDisposable
+    {
+        private readonly Cursor? _previous = Mouse.OverrideCursor;
+        public WaitCursor() => Mouse.OverrideCursor = Cursors.Wait;
+        public void Dispose() => Mouse.OverrideCursor = _previous;
+    }
+
+    private async Task TryUninstallAsync(AppMatchResult selected)
     {
         if (selected.App.IsAppx)
         {
-            TryUninstallAppx(selected);
+            await TryUninstallAppxAsync(selected);
             return;
         }
 
@@ -2203,46 +2317,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        var runningProcess = new RunningProcessChecker().FindRunningProcess(selected.App);
-        if (runningProcess is not null)
-        {
-            var closeFirst = MessageBox.Show(this,
-                AppLocalization.T(
-                    $"'{selected.App.DisplayName}' lijkt nog actief te zijn (proces '{runningProcess.ProcessName}', PID {runningProcess.Id}).\n\n" +
-                    "Ja = proberen netjes te sluiten en dan verdergaan.\nNee = toch doorgaan terwijl het nog draait (kan resten/corrupte state achterlaten).\nAnnuleren = stoppen.",
-                    $"'{selected.App.DisplayName}' still appears to be running (process '{runningProcess.ProcessName}', PID {runningProcess.Id}).\n\n" +
-                    "Yes = try to close it cleanly and then continue.\nNo = continue anyway while it's still running (may leave leftovers/corrupt state).\nCancel = stop."),
-                AppLocalization.T("Programma draait nog", "Program is still running"),
-                MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Yes);
-
-            if (closeFirst == MessageBoxResult.Cancel)
-                return;
-
-            if (closeFirst == MessageBoxResult.Yes)
-            {
-                try
-                {
-                    runningProcess.CloseMainWindow();
-                    if (!runningProcess.WaitForExit(5000))
-                    {
-                        MessageBox.Show(this,
-                            AppLocalization.T(
-                                $"'{selected.App.DisplayName}' sluit niet binnen 5 seconden. Sluit het handmatig en probeer opnieuw.",
-                                $"'{selected.App.DisplayName}' did not close within 5 seconds. Close it manually and try again."),
-                            "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Warning);
-                        return;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(this,
-                        AppLocalization.T($"Kon het programma niet sluiten:\n{ex.Message}\n\nSluit het handmatig en probeer opnieuw.",
-                            $"Could not close the program:\n{ex.Message}\n\nClose it manually and try again."),
-                        "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-            }
-        }
+        if (!await StopRunningAppAsync(selected.App))
+            return;
 
         if (!_settings.InstantUninstall)
         {
@@ -2291,7 +2367,7 @@ public partial class MainWindow : Window
     /// Store/UWP apps have no UninstallString to launch — they're removed
     /// directly via Remove-AppxPackage instead (see AppxPackageScanner),
     /// which runs synchronously, so the list is rescanned right after.
-    private async void TryUninstallAppx(AppMatchResult selected)
+    private async Task TryUninstallAppxAsync(AppMatchResult selected)
     {
         if (string.IsNullOrWhiteSpace(selected.App.AppxPackageFullName))
             return;
@@ -2326,6 +2402,30 @@ public partial class MainWindow : Window
 
     private static readonly TimeSpan LeftoverWatchTimeout = TimeSpan.FromMinutes(30);
     private readonly SemaphoreSlim _leftoverDialogGate = new(1, 1);
+    private readonly List<Task> _leftoverWatches = new();
+
+    /// Started for a single drop-onto-icon / context-menu action rather than
+    /// opened to browse the list.
+    private bool _isQuickAction;
+
+    /// A quick action used to close the app the moment the uninstaller was
+    /// launched — which also ended the leftover watch, so the cleanup offer
+    /// never came for exactly the way most uninstalls are started. Now the
+    /// (already minimised) window steps out of sight and the app only exits
+    /// once the uninstall has finished and any leftovers were dealt with,
+    /// or the watch timed out.
+    private async Task FinishQuickActionAsync()
+    {
+        if (_leftoverWatches.Count > 0)
+        {
+            Hide();
+            await Task.WhenAll(_leftoverWatches);
+        }
+
+        Close();
+    }
+
+    private void WatchForLeftovers(InstalledApp app) => _leftoverWatches.Add(WatchForLeftoversAsync(app));
 
     /// Launching an uninstaller isn't the same as it being done — the user
     /// can still be clicking through it, or cancel. Its registry key
@@ -2334,7 +2434,7 @@ public partial class MainWindow : Window
     /// list's auto-refresh, which may be switched off or paused while the
     /// window is hidden. Gives up silently after LeftoverWatchTimeout
     /// (cancelled, or an uninstaller that never removes its own key).
-    private async void WatchForLeftovers(InstalledApp app)
+    private async Task WatchForLeftoversAsync(InstalledApp app)
     {
         var deadline = DateTime.UtcNow + LeftoverWatchTimeout;
         while (DateTime.UtcNow < deadline)
@@ -2377,11 +2477,19 @@ public partial class MainWindow : Window
             if (!IsLoaded)
                 return;
 
+            var dark = _settings.Theme == "dark";
+            if (_isQuickAction)
+            {
+                // No list window to come back to — just the question itself.
+                LeftoverWindow.ShowStandalone(app.DisplayName, items, dark);
+                return;
+            }
+
             if (!IsVisible)
                 ShowFromTray();
             Activate();
 
-            LeftoverWindow.Show(this, app.DisplayName, items, _settings.Theme == "dark");
+            LeftoverWindow.Show(this, app.DisplayName, items, dark);
         }
         finally
         {

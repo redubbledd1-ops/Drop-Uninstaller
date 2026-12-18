@@ -22,10 +22,21 @@ public partial class LeftoverWindow : Window
     private readonly List<Row> _rows;
     private readonly bool _dark;
 
-    private LeftoverWindow(Window owner, string appName, IReadOnlyList<LeftoverItem> items, bool dark)
+    private LeftoverWindow(Window? owner, string appName, IReadOnlyList<LeftoverItem> items, bool dark)
     {
         InitializeComponent();
-        Owner = owner;
+        if (owner is not null)
+        {
+            Owner = owner;
+        }
+        else
+        {
+            // Quick action (drop onto the icon): no main window to sit on,
+            // so centre on screen, stay in front and get a taskbar button.
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            ShowInTaskbar = true;
+            Topmost = true;
+        }
         _dark = dark;
 
         Title = AppLocalization.T("Resten gevonden", "Leftovers found");
@@ -54,6 +65,9 @@ public partial class LeftoverWindow : Window
 
     public static void Show(Window owner, string appName, IReadOnlyList<LeftoverItem> items, bool dark) =>
         new LeftoverWindow(owner, appName, items, dark).ShowDialog();
+
+    public static void ShowStandalone(string appName, IReadOnlyList<LeftoverItem> items, bool dark) =>
+        new LeftoverWindow(null, appName, items, dark).ShowDialog();
 
     private void UpdateButtons()
     {
