@@ -4,6 +4,7 @@
 
 - Alle tekst staat in de code als `AppLocalization.T("Nederlands", "English")` of `TF(...)` met `{0}`: 315 aanroepen, 253 unieke zinnen.
 - Andere talen: `DropUninstaller/Languages/<code>.json`, ingebouwd in de exe. Een taal verschijnt in Instellingen zodra zijn bestand er is.
+- Alle 26 talen van fase 1 hebben een volledig bestand (24 vertaalbestanden + nl/en in de code).
 - Nieuwe tekst in de code? Daarna `dotnet run --project tools/LocalizationCheck` draaien: toont per taal wat mist.
 - Installer (Inno Setup) heeft alleen Nederlands + Engels, met een paar hard-gecodeerde Nederlandse taken.
 - Over-pagina: intro-tekst komt van GitHub (`about-intro.txt`) — die is in één taal.
@@ -76,15 +77,16 @@ Fase 2 — vragen extra werk:
 
 ### Vertalen (fase 1)
 - [x] Duits (proef)
-- [ ] Vertalingen voor de overige 23 nieuwe talen schrijven
-- [ ] Vaktermen per taal gelijk trekken met Windows' eigen woorden (Prullenbak, Taakbeheer, Startmenu, Program Files …), zodat het klinkt als Windows zelf
+- [x] Vertalingen voor de overige 23 nieuwe talen schrijven (alle 24 bestanden 253/253, gecontroleerd met LocalizationCheck)
+- [x] Vaktermen per taal gelijk trekken met Windows' eigen woorden (Prullenbak, Taakbeheer, Startmenu, Program Files …), zodat het klinkt als Windows zelf
+- [ ] Moedertaalsprekers laten meelezen (alles is automatisch vertaald; alleen Duits is in de app bekeken)
 - [x] Vermelden dat vertalingen automatisch zijn gemaakt + uitnodiging om te verbeteren via GitHub (taal-hint in Instellingen)
 
 ### Lay-out
 - [ ] Langste talen testen (Duits, Fins, Hongaars, Grieks): knoppen, vaste breedtes (ComboBox 150, kolom "Map/Registry" 90), instellingenpagina
 - [ ] CJK (Japans, Koreaans, Chinees) testen: lettertype, regelhoogte
 - [ ] Contextmenu in Verkenner ("Verwijderen met Drop Uninstaller") volgt de gekozen taal
-- [ ] Windows-meldingen en tray-menu vertaald
+- [x] Windows-meldingen en tray-menu vertaald (lopen via `T`/`TF`)
 
 ### Buiten de app
 - [ ] Installer: Inno Setup-talen toevoegen (Inno levert de meeste al mee) + de vaste Nederlandse taken vertalen
