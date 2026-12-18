@@ -163,6 +163,15 @@ public static class LeftoverScanner
     }
 
     /// A direct child of a root (AppData\Roaming\X, HKCU\Software\X).
+    /// Whether a folder name is recognisably this app's own (same rules as
+    /// for leftovers, so a vendor folder like "Epic Games" for "Epic Games
+    /// Launcher" is not).
+    internal static bool NameBelongsTo(string folderName, InstalledApp app)
+    {
+        var names = AppNames.For(app.DisplayName, app.Publisher);
+        return names.Name.Length >= MinFoldedLength && (MatchesTop(folderName, names) || MatchesInsideVendor(folderName, names));
+    }
+
     private static bool MatchesTop(string candidateName, AppNames target)
     {
         var candidate = Fold(candidateName);

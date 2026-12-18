@@ -178,6 +178,7 @@
                                 <MenuItem x:Name="OpenAppLocationMenuItem" Click="OpenAppLocationMenuItem_Click"/>
                                 <Separator/>
                                 <MenuItem x:Name="DeleteAppMenuItem" Click="DeleteAppMenuItem_Click"/>
+                                <MenuItem x:Name="ForceRemoveAppMenuItem" Click="ForceRemoveAppMenuItem_Click"/>
                                 <Separator/>
                                 <MenuItem x:Name="AppPropertiesMenuItem" Click="AppPropertiesMenuItem_Click"/>
                             </ContextMenu>

@@ -21,8 +21,9 @@ public static class LeftoverRemover
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "DropUninstaller", "registry-backups");
 
-    /// HKLM keys and ProgramData folders need administrator rights, which
-    /// this app (running as a normal user) doesn't have. They're sent to
+    /// HKLM keys and anything under Program Files or ProgramData (which also
+    /// holds the all-users Start Menu) need administrator rights, which this
+    /// app (running as a normal user) doesn't have. They're sent to
     /// RemoveElevated as one batch instead of being tried here first: a
     /// failed Recycle Bin move pops up Windows' own "you need permission"
     /// dialog per folder, which is exactly what this avoids.
@@ -34,9 +35,21 @@ public static class LeftoverRemover
         if (item.Kind == LeftoverKind.RegistryKey)
             return item.Path.StartsWith(@"HKEY_LOCAL_MACHINE\", StringComparison.OrdinalIgnoreCase);
 
-        var programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData).TrimEnd('\\') + "\\";
-        return item.Path.StartsWith(programData, StringComparison.OrdinalIgnoreCase);
+        return AdminFolders.Value.Any(folder => item.Path.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
     }
+
+    private static readonly Lazy<string[]> AdminFolders = new(() => new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Environment.GetEnvironmentVariable("ProgramW6432"),
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+        }
+        .Where(p => !string.IsNullOrEmpty(p))
+        .Select(p => p!.TrimEnd('\\') + "\\")
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToArray());
 
     /// Removes items that don't need administrator rights.
     public static List<LeftoverFailure> Remove(IEnumerable<LeftoverItem> items)
@@ -46,7 +59,7 @@ public static class LeftoverRemover
         {
             try
             {
-                if (item.Kind == LeftoverKind.Folder)
+                if (item.Kind is LeftoverKind.Folder or LeftoverKind.File)
                 {
                     FileRecycler.RecycleToBin(item.Path);
                 }
@@ -76,7 +89,7 @@ public static class LeftoverRemover
         var toRemove = new List<LeftoverItem>();
         foreach (var item in items)
         {
-            if (item.Kind == LeftoverKind.Folder)
+            if (item.Kind is LeftoverKind.Folder or LeftoverKind.File)
             {
                 toRemove.Add(item);
                 continue;
@@ -106,6 +119,8 @@ public static class LeftoverRemover
             var literal = "'" + item.Path.Replace("'", "''") + "'";
             if (item.Kind == LeftoverKind.Folder)
                 script.AppendLine($"[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory({literal}, 'OnlyErrorDialogs', 'SendToRecycleBin')");
+            else if (item.Kind == LeftoverKind.File)
+                script.AppendLine($"[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile({literal}, 'OnlyErrorDialogs', 'SendToRecycleBin')");
             else
                 script.AppendLine($"Remove-Item -LiteralPath ('Registry::' + {literal}) -Recurse -Force");
         }
@@ -137,7 +152,7 @@ public static class LeftoverRemover
         return items.Where(Exists).ToList();
     }
 
-    private static bool IsElevated()
+    public static bool IsElevated()
     {
         using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
         return new System.Security.Principal.WindowsPrincipal(identity)
@@ -148,6 +163,8 @@ public static class LeftoverRemover
     {
         if (item.Kind == LeftoverKind.Folder)
             return Directory.Exists(item.Path);
+        if (item.Kind == LeftoverKind.File)
+            return File.Exists(item.Path);
 
         var (hive, subKey) = SplitRegistryPath(item.Path);
         try

@@ -1,0 +1,236 @@
+using System.IO;
+using DropUninstaller.Models;
+
+namespace DropUninstaller.Services;
+
+/// What "force remove" offers for a program whose own uninstaller is
+/// missing, crashes or hangs: its install folder, its entry in the
+/// uninstall list (registry), its Start Menu shortcut, and whatever
+/// LeftoverScanner finds. The first three are pre-ticked — the user asked
+/// for exactly those to go — the scanner's finds are not.
+///
+/// The install folder is the dangerous one: a wrong InstallLocation can
+/// point at a shared folder. It is only offered when it passes every check
+/// in CheckInstallFolder; otherwise the reason is reported and the rest is
+/// still offered.
+public static class ForcedRemoval
+{
+    /// InstallFolderNote: why the install folder isn't offered, or why it's
+    /// offered but not ticked; null when it's offered and ticked.
+    public sealed record Plan(
+        IReadOnlyList<LeftoverItem> Items,
+        IReadOnlySet<LeftoverItem> Preselected,
+        string? InstallFolderNote);
+
+    public static Plan Build(AppMatchResult target, IReadOnlyCollection<InstalledApp> installed)
+    {
+        var app = target.App;
+        var others = installed
+            .Where(a => !string.Equals(a.RegistryKeyPath, app.RegistryKeyPath, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        var items = new List<LeftoverItem>();
+        var preselected = new HashSet<LeftoverItem>();
+
+        string? skipped = null;
+        string? note = null;
+        var (folder, fromInstallLocation) = FindInstallFolder(app);
+
+        // Without InstallLocation the folder is guessed from the uninstaller
+        // or icon path — which often is an installer cache (ProgramData\
+        // Package Cache\{guid}, "InstallShield Installation Information",
+        // a "...\Uninstall" subfolder), not the program. Such a guess is only
+        // kept when its name is clearly the app's.
+        if (folder is not null && !fromInstallLocation && !LeftoverScanner.NameBelongsTo(Path.GetFileName(folder), app))
+            folder = null;
+
+        if (folder is null)
+        {
+            skipped = AppLocalization.T(
+                "De installatiemap is onbekend of bestaat niet meer.",
+                "The install folder is unknown or no longer exists.");
+        }
+        else
+        {
+            skipped = CheckInstallFolder(folder, others);
+            if (skipped is null)
+            {
+                // A folder named after the app is ticked. One that isn't
+                // ("Epic Games" for "Epic Games Launcher", "Macro Scheduler
+                // 15") may be a vendor folder holding more than this app:
+                // listed, but the user has to tick it deliberately.
+                var named = LeftoverScanner.NameBelongsTo(Path.GetFileName(folder), app);
+                Add(new LeftoverItem(LeftoverKind.Folder, folder), preselect: named);
+                if (!named)
+                    note = AppLocalization.T(
+                        $"Let op: de installatiemap ({folder}) heeft een andere naam dan het programma en is daarom niet aangevinkt. Kijk eerst wat erin staat — er kan meer in staan dan alleen dit programma.",
+                        $"Note: the install folder ({folder}) is named differently from the program, so it isn't ticked. Check what's in it first — it may hold more than just this program.");
+            }
+        }
+
+        if (RegistryKeyExists(app.RegistryKeyPath))
+            Add(new LeftoverItem(LeftoverKind.RegistryKey, app.RegistryKeyPath), preselect: true);
+
+        // The Start Menu shortcut, but only when it points into the folder
+        // being removed (or at nothing any more) — a shortcut matched by name
+        // alone could be another program's.
+        var lnk = target.Shortcut?.LnkPath;
+        if (!string.IsNullOrWhiteSpace(lnk) && File.Exists(lnk) && lnk.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+        {
+            var shortcutTarget = target.Shortcut!.TargetPath;
+            var pointsIntoFolder = folder is not null && skipped is null && IsSameOrInside(shortcutTarget, folder);
+            if (pointsIntoFolder || !File.Exists(shortcutTarget))
+                Add(new LeftoverItem(LeftoverKind.File, lnk), preselect: true);
+        }
+
+        // Scanner results inside the install folder are already covered.
+        foreach (var leftover in LeftoverScanner.Scan(app, others))
+        {
+            if (leftover.Kind == LeftoverKind.Folder && folder is not null && skipped is null && IsSameOrInside(leftover.Path, folder))
+                continue;
+            Add(leftover, preselect: false);
+        }
+
+        return new Plan(items, preselected, skipped ?? note);
+
+        void Add(LeftoverItem item, bool preselect)
+        {
+            if (items.Any(i => i.Kind == item.Kind && string.Equals(i.Path, item.Path, StringComparison.OrdinalIgnoreCase)))
+                return;
+            items.Add(item);
+            if (preselect)
+                preselected.Add(item);
+        }
+    }
+
+    /// InstallLocation when set, else the folder of the uninstaller or icon
+    /// exe — but never msiexec's or another Windows folder (that's where
+    /// an MSI "uninstaller" lives, not the program).
+    private static (string? Folder, bool FromInstallLocation) FindInstallFolder(InstalledApp app)
+    {
+        var candidates = new[]
+        {
+            (Path: app.InstallLocation?.Trim().Trim('"'), FromInstallLocation: true),
+            (Path: Folder(PathHelpers.StripArgs(app.DisplayIcon)), FromInstallLocation: false),
+            (Path: Folder(PathHelpers.StripArgs(app.UninstallString)), FromInstallLocation: false),
+        };
+
+        foreach (var (candidate, fromInstallLocation) in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(candidate))
+                continue;
+
+            string full;
+            try
+            {
+                full = Path.GetFullPath(candidate).TrimEnd('\\');
+            }
+            catch
+            {
+                continue;
+            }
+
+            if (IsSameOrInside(full, WindowsFolder))
+                continue;
+            if (Directory.Exists(full))
+                return (full, fromInstallLocation);
+        }
+
+        return (null, false);
+
+        static string? Folder(string? exe)
+        {
+            try
+            {
+                return string.IsNullOrWhiteSpace(exe) ? null : Path.GetDirectoryName(exe);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+    }
+
+    /// Null when the folder is safe to offer, else why not.
+    internal static string? CheckInstallFolder(string folder, IReadOnlyCollection<InstalledApp> others)
+    {
+        string Refuse(string nl, string en) => AppLocalization.T(
+            $"De installatiemap ({folder}) wordt niet aangeboden: {nl}",
+            $"The install folder ({folder}) is not offered: {en}");
+
+        if (ProtectedPaths.IsProtected(folder))
+            return Refuse("dat is een Windows- of systeemmap.", "it's a Windows or system folder.");
+
+        // Shell and data roots: an InstallLocation pointing here (seen with
+        // portable apps "installed" into Downloads) would take everything
+        // else in it along.
+        foreach (var root in SharedRoots.Value)
+        {
+            if (IsSameOrInside(root, folder))
+                return Refuse("die bevat een gedeelde map (zoals Documenten, Downloads of AppData).",
+                    "it contains a shared folder (such as Documents, Downloads or AppData).");
+        }
+
+        // Library/root folders on any drive (the protected list only knows
+        // the system drive's own Program Files).
+        if (RootLikeNames.Contains(Path.GetFileName(folder)))
+            return Refuse("dat is een verzamelmap voor meerdere programma's.", "it's a folder that holds several programs.");
+
+        if (IsSameOrInside(AppContext.BaseDirectory.TrimEnd('\\'), folder)
+            || File.Exists(Path.Combine(folder, "DropUninstaller.exe")))
+            return Refuse("Drop Uninstaller zelf staat daarin.", "Drop Uninstaller itself is in it.");
+
+        // Another installed program lives in (or is) this folder: a vendor
+        // folder shared by several products, or a wrong InstallLocation.
+        foreach (var other in others)
+        {
+            var otherFolder = other.InstallLocation?.Trim().Trim('"').TrimEnd('\\');
+            if (string.IsNullOrWhiteSpace(otherFolder))
+                continue;
+            if (IsSameOrInside(otherFolder, folder))
+                return Refuse($"'{other.DisplayName}' is daar ook geïnstalleerd.",
+                    $"'{other.DisplayName}' is installed there too.");
+        }
+
+        return null;
+    }
+
+    private static readonly HashSet<string> RootLikeNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Program Files", "Program Files (x86)", "ProgramData", "Programs", "Games", "GOG Games",
+        "SteamLibrary", "steamapps", "common", "Epic Games", "Users", "Windows", "Apps", "Software",
+    };
+
+    private static readonly string WindowsFolder =
+        Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\');
+
+    private static readonly Lazy<string[]> SharedRoots = new(() => new[]
+        {
+            Environment.SpecialFolder.Desktop, Environment.SpecialFolder.MyDocuments,
+            Environment.SpecialFolder.MyPictures, Environment.SpecialFolder.MyMusic,
+            Environment.SpecialFolder.MyVideos, Environment.SpecialFolder.ApplicationData,
+            Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.CommonApplicationData,
+            Environment.SpecialFolder.StartMenu, Environment.SpecialFolder.CommonStartMenu,
+            Environment.SpecialFolder.CommonDesktopDirectory, Environment.SpecialFolder.CommonDocuments,
+        }
+        .Select(Environment.GetFolderPath)
+        .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"))
+        .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs"))
+        .Where(p => !string.IsNullOrEmpty(p))
+        .Select(p => p.TrimEnd('\\'))
+        .ToArray());
+
+    private static bool IsSameOrInside(string path, string folder)
+    {
+        path = path.Trim().Trim('"').TrimEnd('\\');
+        folder = folder.Trim().Trim('"').TrimEnd('\\');
+        return path.Equals(folder, StringComparison.OrdinalIgnoreCase)
+               || path.StartsWith(folder + "\\", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool RegistryKeyExists(string path) =>
+        !string.IsNullOrWhiteSpace(path)
+        && (path.StartsWith(@"HKEY_LOCAL_MACHINE\", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith(@"HKEY_CURRENT_USER\", StringComparison.OrdinalIgnoreCase))
+        && DeletionHistory.RegistryKeyExists(path);
+}

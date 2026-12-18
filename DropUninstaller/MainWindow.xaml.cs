@@ -340,6 +340,7 @@ public partial class MainWindow : Window
         CopyAppAddressMenuItem.Header = t("Kopieer adres", "Copy address");
         OpenAppLocationMenuItem.Header = t("Open locatie", "Open location");
         DeleteAppMenuItem.Header = t("Verwijder", "Delete");
+        ForceRemoveAppMenuItem.Header = t("Geforceerd verwijderen…", "Force remove…");
         AppPropertiesMenuItem.Header = t("Eigenschappen", "Properties");
 
         ViewMenuItem.Header = t("Beeld", "View");
@@ -2310,10 +2311,9 @@ public partial class MainWindow : Window
         var uninstallString = selected.App.UninstallString ?? selected.App.QuietUninstallString;
         if (string.IsNullOrWhiteSpace(uninstallString))
         {
-            MessageBox.Show(this,
-                AppLocalization.T($"'{selected.App.DisplayName}' heeft geen UninstallString in de registry.",
-                    $"'{selected.App.DisplayName}' has no UninstallString in the registry."),
-                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Warning);
+            await OfferForceRemoveAsync(selected, AppLocalization.T(
+                $"'{selected.App.DisplayName}' heeft geen uninstaller (geen UninstallString in de registry).",
+                $"'{selected.App.DisplayName}' has no uninstaller (no UninstallString in the registry)."));
             return;
         }
 
@@ -2343,25 +2343,124 @@ public partial class MainWindow : Window
                 return;
         }
 
+        Process uninstaller;
         try
         {
-            new UninstallLauncher().Launch(uninstallString);
-
-            // Launching isn't uninstalling: the user can still cancel inside
-            // the program's own uninstaller. Recorded as pending with the
-            // registry key, and only shown in "Verwijderd" once that key is
-            // really gone (see DeletionHistory.LoadPruned).
-            DeletionHistory.Record(selected.App.DisplayName, DeletionKind.Program, _settings,
-                selected.App.InstallLocation ?? selected.Shortcut?.TargetPath ?? "",
-                selected.App.RegistryKeyPath);
-
-            WatchForLeftovers(selected.App);
+            uninstaller = new UninstallLauncher().Launch(uninstallString);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, AppLocalization.T($"Kon uninstaller niet starten:\n{ex.Message}", $"Could not start uninstaller:\n{ex.Message}"),
-                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+            // Most often: the uninstaller .exe is already gone (half-removed
+            // program, deleted folder) — the case forcing is meant for.
+            await OfferForceRemoveAsync(selected, AppLocalization.T(
+                $"Kon de uninstaller van '{selected.App.DisplayName}' niet starten:\n{ex.Message}",
+                $"Could not start the uninstaller of '{selected.App.DisplayName}':\n{ex.Message}"));
+            return;
         }
+
+        _launchedUninstallers[selected.App.RegistryKeyPath] = uninstaller;
+
+        // Launching isn't uninstalling: the user can still cancel inside
+        // the program's own uninstaller. Recorded as pending with the
+        // registry key, and only shown in "Verwijderd" once that key is
+        // really gone (see DeletionHistory.LoadPruned).
+        DeletionHistory.Record(selected.App.DisplayName, DeletionKind.Program, _settings,
+            selected.App.InstallLocation ?? selected.Shortcut?.TargetPath ?? "",
+            selected.App.RegistryKeyPath);
+
+        WatchForLeftovers(selected.App);
+    }
+
+    /// Uninstallers started from here, by the app's registry key — so a
+    /// forced removal can stop one that hangs. Only the process we started
+    /// itself: many uninstallers hand over to a copy in %TEMP% and exit at
+    /// once, and those are caught by the app's own folder instead (or not
+    /// at all, which is why the user can always use Task Manager).
+    private readonly Dictionary<string, Process> _launchedUninstallers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _forceRemoved = new(StringComparer.OrdinalIgnoreCase);
+
+    private async Task OfferForceRemoveAsync(AppMatchResult selected, string problem)
+    {
+        var go = ConfirmDialog.Show(this,
+            problem + "\n\n" + AppLocalization.T(
+                "Wil je het programma geforceerd verwijderen? Je ziet eerst precies welke mappen en registry-sleutels dan weggaan.",
+                "Do you want to force remove the program? You'll first see exactly which folders and registry keys would go."),
+            AppLocalization.T("Uninstaller werkt niet", "Uninstaller doesn't work"),
+            AppLocalization.T("Geforceerd verwijderen…", "Force remove…"),
+            AppLocalization.T("Annuleren", "Cancel"), _settings.Theme == "dark");
+        if (go)
+            await ForceRemoveAsync(selected);
+    }
+
+    /// Removes a program without (or after a failed run of) its own
+    /// uninstaller: stops it and any uninstaller of it still running, then
+    /// lets the user confirm, per item, its install folder, uninstall entry,
+    /// shortcut and leftovers (ForcedRemoval) in the leftover window.
+    private async Task ForceRemoveAsync(AppMatchResult selected)
+    {
+        var app = selected.App;
+
+        if (_launchedUninstallers.TryGetValue(app.RegistryKeyPath, out var uninstaller) && ProcessStopper.IsRunning(uninstaller))
+        {
+            var stop = ConfirmDialog.Show(this,
+                AppLocalization.T(
+                    $"De uninstaller van '{app.DisplayName}' die eerder gestart is, draait nog. Die wordt eerst gestopt.",
+                    $"The uninstaller of '{app.DisplayName}' started earlier is still running. It will be stopped first."),
+                AppLocalization.T("Uninstaller stoppen", "Stop uninstaller"),
+                AppLocalization.T("Stoppen en doorgaan", "Stop and continue"),
+                AppLocalization.T("Annuleren", "Cancel"), _settings.Theme == "dark");
+            if (!stop)
+                return;
+
+            using (new WaitCursor())
+                await ProcessStopper.ForceStopAsync(new[] { uninstaller });
+        }
+
+        // The program itself (and an uninstaller running from its folder).
+        if (!await StopRunningAppAsync(app))
+            return;
+
+        ForcedRemoval.Plan plan;
+        using (new WaitCursor())
+        {
+            plan = await Task.Run(() =>
+                ForcedRemoval.Build(selected, new RegistryUninstallScanner().ScanAll().ToList()));
+        }
+
+        if (plan.Items.Count == 0)
+        {
+            MessageBox.Show(this,
+                AppLocalization.T($"Er is niets meer van '{app.DisplayName}' gevonden om te verwijderen.",
+                    $"Nothing of '{app.DisplayName}' was found to remove."),
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Information);
+            Rescan();
+            return;
+        }
+
+        // A leftover watch from an earlier (failed) uninstall of this app
+        // would otherwise offer the unticked items a second time.
+        _forceRemoved.Add(app.RegistryKeyPath);
+
+        LeftoverWindow.ShowForced(this, app.DisplayName, plan, _settings.Theme == "dark");
+
+        // Its uninstall entry gone = it's off the programs list: record it
+        // (unless the earlier uninstall attempt already did, as pending).
+        if (!DeletionHistory.RegistryKeyExists(app.RegistryKeyPath) && !_launchedUninstallers.ContainsKey(app.RegistryKeyPath))
+        {
+            DeletionHistory.Record(app.DisplayName, DeletionKind.Program, _settings,
+                app.InstallLocation ?? selected.Shortcut?.TargetPath ?? "", app.RegistryKeyPath);
+        }
+
+        Rescan();
+    }
+
+    private async void ForceRemoveAppMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = AppsListView.SelectedItems.Cast<AppMatchResult>().ToList();
+        if (selected.Count != 1 || selected[0].App.IsAppx)
+            return;
+
+        await ForceRemoveAsync(selected[0]);
     }
 
     /// Store/UWP apps have no UninstallString to launch — they're removed
@@ -2450,6 +2549,10 @@ public partial class MainWindow : Window
 
     private async Task OfferLeftoverCleanup(InstalledApp app)
     {
+        // Already handled in full by a forced removal.
+        if (_forceRemoved.Contains(app.RegistryKeyPath))
+            return;
+
         List<LeftoverItem> items;
         try
         {
@@ -2518,6 +2621,10 @@ public partial class MainWindow : Window
         OpenAppLocationMenuItem.Visibility = isAppx ? Visibility.Collapsed : Visibility.Visible;
         OpenAppLocationMenuItem.IsEnabled = hasPath && !isAppx;
         DeleteAppMenuItem.IsEnabled = hasSelection;
+        // One desktop program at a time: Store apps are removed by Windows
+        // itself and have nothing to force.
+        ForceRemoveAppMenuItem.Visibility = isAppx ? Visibility.Collapsed : Visibility.Visible;
+        ForceRemoveAppMenuItem.IsEnabled = single is not null && !isAppx;
         AppPropertiesMenuItem.IsEnabled = hasPath;
     }
 
