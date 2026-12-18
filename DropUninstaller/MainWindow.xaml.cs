@@ -1498,6 +1498,10 @@ public partial class MainWindow : Window
                 apps.AddRange(appxApps);
                 results.AddRange(appxApps.Select(app => new AppMatchResult { App = app, Shortcut = null, Status = MatchStatus.Matched }));
 
+                // Informational only (see PackageManagerScanner) — cached, so
+                // this costs nothing on all but one rescan every few minutes.
+                PackageManagerScanner.Annotate(apps);
+
                 var ordered = results.OrderBy(r => r.Status).ThenBy(r => r.App.DisplayName).ToList();
                 return (apps, ordered, ComputeResultsSignature(ordered));
             });
