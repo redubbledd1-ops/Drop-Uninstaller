@@ -143,6 +143,35 @@ public static class DeletionHistory
         return removed;
     }
 
+    /// Everything on disk, pending entries included — for export.
+    internal static List<DeletionEntry> LoadAll() => Load();
+
+    /// Adds imported entries that aren't already there (same name, kind and
+    /// time). Returns how many were added; existing entries are kept as-is.
+    internal static int Merge(IEnumerable<DeletionEntry> imported)
+    {
+        var entries = Load();
+        var seen = entries.Select(Key).ToHashSet();
+
+        var added = 0;
+        foreach (var entry in imported)
+        {
+            if (entry is null || string.IsNullOrWhiteSpace(entry.Name) || !seen.Add(Key(entry)))
+                continue;
+
+            entries.Add(entry);
+            added++;
+        }
+
+        if (added > 0)
+            Save(entries.OrderBy(e => e.DeletedAtUtc).ToList());
+
+        return added;
+
+        static (string, DeletionKind, DateTime) Key(DeletionEntry e) =>
+            (e.Name.ToUpperInvariant(), e.Kind, e.DeletedAtUtc);
+    }
+
     internal static bool RegistryKeyExists(string fullPath)
     {
         var separator = fullPath.IndexOf('\\');

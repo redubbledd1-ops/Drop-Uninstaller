@@ -312,6 +312,15 @@ public partial class SettingsWindow : Window
         FileRetentionNeverItem.Content = t("Nooit (niet bewaren)", "Never (don't keep)");
         ProgramRetentionNeverItem.Content = t("Nooit (niet bewaren)", "Never (don't keep)");
 
+        ExportTitle.Text = t("Instellingen en geschiedenis exporteren", "Export settings and history");
+        SetText(ExportHint, t("Bewaar alles in één bestand, bijvoorbeeld voor een nieuwe pc.",
+            "Save everything in one file, for example for a new PC."));
+        ExportButton.Content = t("Exporteren…", "Export…");
+        ImportTitle.Text = t("Importeren", "Import");
+        SetText(ImportHint, t("Zet een export terug. Je huidige instellingen worden vervangen; geschiedenis wordt aangevuld. Er wordt eerst automatisch een kopie van de huidige staat gemaakt.",
+            "Restore an export. Your current settings are replaced; history is added to. A copy of the current state is saved automatically first."));
+        ImportButton.Content = t("Importeren…", "Import…");
+
         // Notifications
         NotificationsTitle.Text = t("Meldingen", "Notifications");
         SetText(NotificationsSub, t(
@@ -851,6 +860,92 @@ public partial class SettingsWindow : Window
         {
             // Best effort.
         }
+    }
+
+    private void ExportButton_Click(object sender, RoutedEventArgs e)
+    {
+        var t = AppLocalization.T;
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = t("Instellingen exporteren", "Export settings"),
+            FileName = SettingsTransfer.DefaultFileName(),
+            DefaultExt = SettingsTransfer.FileExtension,
+            Filter = t("Drop Uninstaller-back-up", "Drop Uninstaller backup") + $" (*{SettingsTransfer.FileExtension})|*{SettingsTransfer.FileExtension}",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            SettingsTransfer.Export(_settings, dialog.FileName);
+            InfoDialog.Show(this, t($"Geëxporteerd naar:\n{dialog.FileName}", $"Exported to:\n{dialog.FileName}"),
+                t("Exporteren", "Export"), "OK", _settings.Theme == "dark");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, t($"Exporteren mislukt:\n{ex.Message}", $"Export failed:\n{ex.Message}"),
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void ImportButton_Click(object sender, RoutedEventArgs e)
+    {
+        var t = AppLocalization.T;
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = t("Instellingen importeren", "Import settings"),
+            Filter = t("Drop Uninstaller-back-up", "Drop Uninstaller backup") + $" (*{SettingsTransfer.FileExtension})|*{SettingsTransfer.FileExtension}",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        var dark = _settings.Theme == "dark";
+        if (!ConfirmDialog.Show(this,
+                t("Je huidige instellingen worden vervangen door die uit de back-up. De geschiedenis wordt aangevuld, er gaat niets uit verloren.\n\nEr wordt eerst automatisch een kopie van je huidige instellingen gemaakt.",
+                  "Your current settings will be replaced by the ones in the backup. The history is added to; nothing in it is lost.\n\nA copy of your current settings is saved automatically first."),
+                t("Importeren", "Import"), t("Importeren", "Import"), t("Annuleren", "Cancel"), dark))
+            return;
+
+        SettingsTransfer.ImportResult result;
+        try
+        {
+            result = SettingsTransfer.Import(_settings, dialog.FileName);
+        }
+        catch (SettingsTransfer.RejectedException ex)
+        {
+            MessageBox.Show(this, ex.Message + "\n\n" + t("Er is niets veranderd.", "Nothing was changed."),
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, t($"Importeren mislukt:\n{ex.Message}", $"Import failed:\n{ex.Message}"),
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        // Settings with a side effect outside this app's own file — the
+        // main window re-applies the rest (theme, language, background
+        // service, icon) when this dialog closes.
+        try
+        {
+            ContextMenuIntegration.SetEnabled(_settings.ContextMenuUninstall);
+        }
+        catch
+        {
+            // Best effort, same as the switch itself.
+        }
+
+        InfoDialog.Show(this,
+            t($"Geïmporteerd. {result.HistoryAdded} van {result.HistoryTotal} geschiedenis-items toegevoegd (de rest stond er al).\n\nKolomindeling wordt bij de volgende start toegepast.",
+              $"Imported. {result.HistoryAdded} of {result.HistoryTotal} history items added (the rest were already there).\n\nColumn layout is applied at the next start."),
+            t("Importeren", "Import"), "OK", _settings.Theme == "dark");
+
+        // The controls on this page still show the old values; closing lets
+        // the main window apply everything, and reopening shows the new ones.
+        Close();
     }
 
     private void OpenGitHubButton_Click(object sender, RoutedEventArgs e)

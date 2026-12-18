@@ -533,6 +533,41 @@
                 </Border>
                 </StackPanel>
             </Border>
+            <Border Height="12"/>
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel>
+                <Border Style="{StaticResource RowStyle}" BorderThickness="0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,18,0">
+                            <TextBlock x:Name="ExportTitle" Style="{StaticResource RowTitleStyle}"/>
+                            <TextBlock x:Name="ExportHint" Style="{StaticResource RowHintStyle}"/>
+                        </StackPanel>
+                        <ContentControl Grid.Column="1" VerticalAlignment="Center" Focusable="False" IsTabStop="False">
+                            <Button x:Name="ExportButton" Padding="14,6" Click="ExportButton_Click"/>
+                        </ContentControl>
+                    </Grid>
+                </Border>
+                <Border Style="{StaticResource RowStyle}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,18,0">
+                            <TextBlock x:Name="ImportTitle" Style="{StaticResource RowTitleStyle}"/>
+                            <TextBlock x:Name="ImportHint" Style="{StaticResource RowHintStyle}"/>
+                        </StackPanel>
+                        <ContentControl Grid.Column="1" VerticalAlignment="Center" Focusable="False" IsTabStop="False">
+                            <Button x:Name="ImportButton" Padding="14,6" Click="ImportButton_Click"/>
+                        </ContentControl>
+                    </Grid>
+                </Border>
+                </StackPanel>
+            </Border>
         </StackPanel>
         <StackPanel x:Name="PageNotifications" Visibility="Collapsed">
             <TextBlock x:Name="NotificationsTitle" Style="{StaticResource PageTitleStyle}"/>
