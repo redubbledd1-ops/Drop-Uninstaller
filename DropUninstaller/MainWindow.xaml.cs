@@ -1826,12 +1826,18 @@ public partial class MainWindow : Window
         UpdateBinIcon(true);
     }
 
-    private enum DropClassification { NonProgram, Matched, Unmatched, ShortcutError, Ignore }
+    private enum DropClassification { NonProgram, Matched, Unmatched, ShortcutError, Protected, Ignore }
 
     private sealed record DropItem(string Dropped, DropClassification Classification, AppMatchResult? Row, string? DisplayTargetPath, string? ErrorMessage);
 
     private DropItem ClassifyDrop(string dropped)
     {
+        // Checked before anything else, and regardless of file vs. folder
+        // or any delete-without-asking setting: System32, C:\Windows,
+        // Program Files, a drive root, ... must never be queued for delete.
+        if (ProtectedPaths.IsProtected(dropped))
+            return new DropItem(dropped, DropClassification.Protected, null, null, null);
+
         // Only .exe/.lnk drops are treated as "this looks like a program" —
         // everything else (documents, random files, folders, ...) is just
         // deleted straight to the Recycle Bin, no registry lookup involved.
@@ -1874,6 +1880,7 @@ public partial class MainWindow : Window
         var unmatchedDisplayPaths = new List<string>();
         var matchedRows = new List<AppMatchResult>();
         var shortcutErrors = new List<string>();
+        var protectedPaths = new List<string>();
 
         foreach (var path in dropped)
         {
@@ -1893,9 +1900,21 @@ public partial class MainWindow : Window
                 case DropClassification.ShortcutError:
                     shortcutErrors.Add($"{path}: {item.ErrorMessage}");
                     break;
+                case DropClassification.Protected:
+                    protectedPaths.Add(path);
+                    break;
                 case DropClassification.Ignore:
                     break;
             }
+        }
+
+        if (protectedPaths.Count > 0)
+        {
+            var text = string.Join("\n", protectedPaths);
+            MessageBox.Show(this, AppLocalization.T(
+                    $"Dit is een map die Windows zelf nodig heeft om te werken:\n{text}\n\nDeze wordt nooit verwijderd.",
+                    $"This is a folder Windows itself needs to run:\n{text}\n\nThis will never be deleted."),
+                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
 
         if (shortcutErrors.Count > 0)
@@ -1985,7 +2004,11 @@ public partial class MainWindow : Window
 
     private void DeleteDroppedFiles(List<string> paths)
     {
-        var names = string.Join("\n", paths.Select(p => Path.GetFileName(p.TrimEnd('\\'))));
+        // The full path, not just the file name: a bare name like "data"
+        // gives no hint that it's actually a whole folder several levels
+        // deep, which is exactly the case where the user most needs to see
+        // what they're about to send to the Recycle Bin.
+        var names = string.Join("\n", paths.Select(p => p.TrimEnd('\\')));
 
         if (!_settings.InstantDeleteNonPrograms)
         {
