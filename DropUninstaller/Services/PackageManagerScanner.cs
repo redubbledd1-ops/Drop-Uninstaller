@@ -4,60 +4,63 @@ using DropUninstaller.Models;
 namespace DropUninstaller.Services;
 
 /// Enriches already-found registry/Appx entries with "this is actually
-/// managed by winget/Chocolatey" — it does not find apps on its own, since
-/// almost everything winget or Chocolatey installs still writes a normal
-/// Uninstall registry key (RegistryUninstallScanner already finds those);
-/// this only answers "which of them" so a later feature (e.g. preferring
-/// `winget uninstall`/`choco uninstall`) has something to go on.
+/// managed by winget" — it does not find apps on its own, since almost
+/// everything winget installs still writes a normal Uninstall registry key
+/// (RegistryUninstallScanner already finds those); this only answers
+/// "which of them" so a later feature (e.g. preferring `winget uninstall`)
+/// has something to go on. winget's "Name" column for a registry-backed
+/// entry is read from that same Uninstall registry key, so it equals
+/// InstalledApp.DisplayName almost exactly — matched by exact name below.
 ///
-/// Shelling out to winget.exe/choco.exe takes a second or more each, so this
-/// is cached and refreshed on its own schedule (see MinRefreshInterval),
-/// independent of the registry rescan's much tighter interval.
+/// There is no Chocolatey equivalent here: that was tried three different
+/// ways against a real, heavily Chocolatey-using machine (matching its
+/// package id against DisplayName, matching the app's own
+/// InstallLocation/UninstallString against Chocolatey's lib folder, and a
+/// fuzzy match against each package's nuspec &lt;title&gt;) and every one either
+/// found nothing or produced wrong matches — most Chocolatey packages just
+/// run the vendor's own installer, which registers exactly as it would
+/// from a manual install, with no trace of Chocolatey anywhere Chocolatey
+/// itself doesn't also keep a record it did so (and for a hand-written
+/// chocolateyInstall.ps1, which is most real GUI software, it doesn't).
 public static class PackageManagerScanner
 {
     private static readonly TimeSpan MinRefreshInterval = TimeSpan.FromMinutes(5);
 
     private static readonly object CacheLock = new();
-    private static Dictionary<string, PackageManagerSource>? _cache;
+    private static HashSet<string>? _wingetNames;
     private static DateTime _cacheTime = DateTime.MinValue;
 
     /// Stamps PackageManager on every app whose DisplayName matches a name
-    /// reported by `winget list` / `choco list`. Safe to call often — the
-    /// expensive part only actually runs once per MinRefreshInterval.
+    /// reported by `winget list`. Safe to call often — the expensive part
+    /// only actually runs once per MinRefreshInterval.
     public static void Annotate(IEnumerable<InstalledApp> apps)
     {
-        var byName = GetOrRefreshCache();
-        if (byName.Count == 0)
+        var wingetNames = GetOrRefreshWingetNames();
+        if (wingetNames.Count == 0)
             return;
 
         foreach (var app in apps)
         {
-            if (byName.TryGetValue(Normalize(app.DisplayName), out var source))
-                app.PackageManager = source;
+            if (wingetNames.Contains(Normalize(app.DisplayName)))
+                app.PackageManager = PackageManagerSource.Winget;
         }
     }
 
-    private static Dictionary<string, PackageManagerSource> GetOrRefreshCache()
+    private static HashSet<string> GetOrRefreshWingetNames()
     {
         lock (CacheLock)
         {
-            if (_cache is not null && DateTime.UtcNow - _cacheTime < MinRefreshInterval)
-                return _cache;
+            if (_wingetNames is not null && DateTime.UtcNow - _cacheTime < MinRefreshInterval)
+                return _wingetNames;
         }
 
-        // Run the two CLIs outside the lock — neither depends on the other,
-        // and there's no need to block a concurrent caller on both finishing.
-        var fresh = new Dictionary<string, PackageManagerSource>(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in ListWinget())
-            fresh[Normalize(name)] = PackageManagerSource.Winget;
-        foreach (var name in ListChocolatey())
-            fresh.TryAdd(Normalize(name), PackageManagerSource.Chocolatey);
+        var fresh = ListWinget().Select(Normalize).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         lock (CacheLock)
         {
-            _cache = fresh;
+            _wingetNames = fresh;
             _cacheTime = DateTime.UtcNow;
-            return _cache;
+            return _wingetNames;
         }
     }
 
@@ -111,25 +114,6 @@ public static class PackageManagerScanner
         }
     }
 
-    private static IEnumerable<string> ListChocolatey()
-    {
-        // `-r` is Chocolatey's own "limit output" switch: one
-        // "name|version" line per package, nothing else — no table to
-        // parse, unlike winget.
-        var output = RunCapturingOutput("choco.exe", "list --local-only -r");
-        if (output is null)
-            yield break;
-
-        foreach (var line in output.Split('\n'))
-        {
-            var trimmed = line.TrimEnd('\r');
-            var separator = trimmed.IndexOf('|');
-            var name = separator >= 0 ? trimmed[..separator] : trimmed;
-            if (!string.IsNullOrWhiteSpace(name))
-                yield return name.Trim();
-        }
-    }
-
     private static string? RunCapturingOutput(string exeName, string arguments)
     {
         try
@@ -157,9 +141,9 @@ public static class PackageManagerScanner
         }
         catch
         {
-            // Neither CLI installed is the common case, not an error — most
-            // machines have neither winget's full feature set reachable
-            // headlessly nor Chocolatey installed at all.
+            // winget not reachable headlessly is the common case on a
+            // machine without it set up for non-interactive use, not an
+            // error.
             return null;
         }
     }

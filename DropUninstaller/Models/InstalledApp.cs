@@ -10,11 +10,12 @@ public enum UninstallHive
 /// Which package manager (if any) reports owning this install, on top of the
 /// registry entry it already has — informational only for now, not yet
 /// surfaced anywhere, and not something an app can only be found through.
+/// No Chocolatey value: see PackageManagerScanner for why that turned out
+/// not to be reliably detectable.
 public enum PackageManagerSource
 {
     None,
-    Winget,
-    Chocolatey
+    Winget
 }
 
 public sealed class InstalledApp
@@ -42,8 +43,8 @@ public sealed class InstalledApp
     public string? AppUserModelId { get; init; }
 
     /// Set after the initial scan, by matching DisplayName against
-    /// `winget list` / `choco list` (see PackageManagerScanner) — never set
-    /// by the scanners above, since neither registry nor Appx has this
+    /// `winget list` (see PackageManagerScanner) — never set by the
+    /// scanners above, since neither registry nor Appx has this
     /// information itself.
     public PackageManagerSource PackageManager { get; set; } = PackageManagerSource.None;
 }
