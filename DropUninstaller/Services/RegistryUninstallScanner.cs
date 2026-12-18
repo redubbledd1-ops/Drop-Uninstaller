@@ -39,6 +39,7 @@ public sealed class RegistryUninstallScanner
                 Hive = hive,
                 InstallLocation = appKey.GetValue("InstallLocation") as string,
                 DisplayIcon = appKey.GetValue("DisplayIcon") as string,
+                Publisher = appKey.GetValue("Publisher") as string,
                 UninstallString = appKey.GetValue("UninstallString") as string,
                 QuietUninstallString = appKey.GetValue("QuietUninstallString") as string,
                 IsSystemComponent = (appKey.GetValue("SystemComponent") as int?) == 1,

@@ -24,6 +24,7 @@ public sealed class InstalledApp
     public required UninstallHive Hive { get; init; }
     public string? InstallLocation { get; init; }
     public string? DisplayIcon { get; init; }
+    public string? Publisher { get; init; }
     public string? UninstallString { get; init; }
     public string? QuietUninstallString { get; init; }
     public bool IsSystemComponent { get; init; }

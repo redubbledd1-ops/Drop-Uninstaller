@@ -2278,6 +2278,8 @@ public partial class MainWindow : Window
             DeletionHistory.Record(selected.App.DisplayName, DeletionKind.Program, _settings,
                 selected.App.InstallLocation ?? selected.Shortcut?.TargetPath ?? "",
                 selected.App.RegistryKeyPath);
+
+            WatchForLeftovers(selected.App);
         }
         catch (Exception ex)
         {
@@ -2315,6 +2317,75 @@ public partial class MainWindow : Window
         {
             MessageBox.Show(this, AppLocalization.T($"Kon Store-app niet verwijderen:\n{ex.Message}", $"Could not remove Store app:\n{ex.Message}"),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    // Store apps get no leftover scan: Windows removes their data
+    // (AppData\Local\Packages\<family>) itself, and a name-only search
+    // would just risk matching an unrelated desktop app's folders.
+
+    private static readonly TimeSpan LeftoverWatchTimeout = TimeSpan.FromMinutes(30);
+    private readonly SemaphoreSlim _leftoverDialogGate = new(1, 1);
+
+    /// Launching an uninstaller isn't the same as it being done — the user
+    /// can still be clicking through it, or cancel. Its registry key
+    /// disappearing is the one reliable "finished" signal (the same one
+    /// DeletionHistory uses), so that's polled here, independently of the
+    /// list's auto-refresh, which may be switched off or paused while the
+    /// window is hidden. Gives up silently after LeftoverWatchTimeout
+    /// (cancelled, or an uninstaller that never removes its own key).
+    private async void WatchForLeftovers(InstalledApp app)
+    {
+        var deadline = DateTime.UtcNow + LeftoverWatchTimeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            if (DeletionHistory.RegistryKeyExists(app.RegistryKeyPath))
+                continue;
+
+            await OfferLeftoverCleanup(app);
+            return;
+        }
+    }
+
+    private async Task OfferLeftoverCleanup(InstalledApp app)
+    {
+        List<LeftoverItem> items;
+        try
+        {
+            // A fresh scan, not _apps: that list can be minutes old (or not
+            // refreshed at all), and whatever is installed *now* decides
+            // what still counts as in use.
+            items = await Task.Run(() =>
+            {
+                var installed = new RegistryUninstallScanner().ScanAll().ToList();
+                return LeftoverScanner.Scan(app, installed);
+            });
+        }
+        catch
+        {
+            return; // a best-effort extra; never let it surface as an error
+        }
+
+        if (items.Count == 0)
+            return;
+
+        // One window at a time when several uninstalls finish together.
+        await _leftoverDialogGate.WaitAsync();
+        try
+        {
+            if (!IsLoaded)
+                return;
+
+            if (!IsVisible)
+                ShowFromTray();
+            Activate();
+
+            LeftoverWindow.Show(this, app.DisplayName, items, _settings.Theme == "dark");
+        }
+        finally
+        {
+            _leftoverDialogGate.Release();
         }
     }
 

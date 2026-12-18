@@ -143,7 +143,7 @@ public static class DeletionHistory
         return removed;
     }
 
-    private static bool RegistryKeyExists(string fullPath)
+    internal static bool RegistryKeyExists(string fullPath)
     {
         var separator = fullPath.IndexOf('\\');
         if (separator <= 0)
