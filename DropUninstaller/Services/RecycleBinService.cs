@@ -66,7 +66,7 @@ public sealed class RecycleBinService
 
         var result = SHFileOperationW(ref fileOp);
         if (result != 0)
-            throw new InvalidOperationException($"SHFileOperationW gaf foutcode {result} terug.");
+            throw new InvalidOperationException($"SHFileOperationW returned error code {result}.");
     }
 
     public void Open() => Process.Start(new ProcessStartInfo
@@ -87,6 +87,6 @@ public sealed class RecycleBinService
         // 0 = success, -2147418113 (0x8000FFFF) = bin was already empty on some
         // Windows versions — not a real error, everything else is.
         if (hr != 0 && hr != unchecked((int)0x8000FFFF))
-            throw new InvalidOperationException($"SHEmptyRecycleBinW gaf HRESULT 0x{hr:X8} terug.");
+            throw new InvalidOperationException($"SHEmptyRecycleBinW returned HRESULT 0x{hr:X8}.");
     }
 }

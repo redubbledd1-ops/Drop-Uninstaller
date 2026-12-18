@@ -84,7 +84,8 @@ public static class UpdateChecker
     public static async Task DownloadAndRunInstallerAsync(UpdateInfo update)
     {
         if (string.IsNullOrWhiteSpace(update.InstallerUrl))
-            throw new InvalidOperationException("Geen installer gevonden bij deze release.");
+            throw new InvalidOperationException(AppLocalization.T("Geen installer gevonden bij deze release.",
+                "No installer found in this release."));
 
         using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("DropUninstaller");

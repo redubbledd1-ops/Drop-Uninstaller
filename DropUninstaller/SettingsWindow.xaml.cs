@@ -70,12 +70,13 @@ public partial class SettingsWindow : Window
         NotifyInAppCheckBox.IsChecked = _settings.NotifyInAppOnStartup;
         NotifyWindowsCheckBox.IsChecked = _settings.NotifyWindowsOnStartup;
 
-        LanguageComboBox.SelectedItem = _settings.Language switch
-        {
-            "nl" => LanguageDutchItem,
-            "en" => LanguageEnglishItem,
-            _ => LanguageAutoItem
-        };
+        // Each language in its own name, so it can be found by someone who
+        // can't read the language the app is in right now.
+        foreach (var language in AppLocalization.Available)
+            LanguageComboBox.Items.Add(new ComboBoxItem { Tag = language.Code, Content = language.NativeName });
+
+        LanguageComboBox.SelectedItem = LanguageComboBox.Items.Cast<ComboBoxItem>()
+            .FirstOrDefault(item => (string)item.Tag == _settings.Language) ?? LanguageAutoItem;
 
         SelectRetention(FileRetentionComboBox, _settings.FileHistoryRetentionDays);
         SelectRetention(ProgramRetentionComboBox, _settings.ProgramHistoryRetentionDays);
@@ -190,11 +191,9 @@ public partial class SettingsWindow : Window
         SetText(GeneralSub, t("Taal, uiterlijk en hoe de app opent.", "Language, appearance and how the app opens."));
 
         LanguageTitle.Text = t("Taal", "Language");
-        SetText(LanguageHint, t("Automatisch herkent Nederlands en valt anders terug op Engels.",
-            "Automatic detects Dutch and falls back to English."));
+        SetText(LanguageHint, t("Automatisch volgt de taal van Windows, en valt terug op Engels als die er niet bij zit. Andere talen dan Nederlands en Engels zijn automatisch vertaald — verbeteringen zijn welkom via GitHub.",
+            "Automatic follows Windows' language, and falls back to English if it isn't available. Languages other than Dutch and English were translated automatically — improvements are welcome on GitHub."));
         LanguageAutoItem.Content = t("Automatisch", "Automatic");
-        LanguageDutchItem.Content = "Nederlands";
-        LanguageEnglishItem.Content = "English";
 
         ThemeTitle.Text = t("Thema", "Theme");
         SetText(ThemeHint, t("Licht of donker venster.", "Light or dark window."));
@@ -329,7 +328,7 @@ public partial class SettingsWindow : Window
 
         NotifyInAppTitle.Text = t("Melding in de app", "In-app notification");
         SetText(NotifyInAppHint, t(
-            "Toont bij het opstarten een duidelijke melding in de app zelf, in het gekozen taal.",
+            "Toont bij het opstarten een duidelijke melding in de app zelf, in de gekozen taal.",
             "Shows a clear message in the app itself at start-up, in the chosen language."));
 
         NotifyWindowsTitle.Text = t("Windows-melding", "Windows notification");
@@ -586,8 +585,9 @@ public partial class SettingsWindow : Window
 
             var totalBytes = plan.Sum(c => c.SizeBytes);
             var answer = MessageBox.Show(this,
-                t($"{plan.Count} item(s) ({AutoDeleteService.FormatBytes(totalBytes)}) worden permanent verwijderd uit de Prullenbak en kunnen niet worden teruggezet.\n\nDoorgaan?",
-                  $"{plan.Count} item(s) ({AutoDeleteService.FormatBytes(totalBytes)}) will be permanently deleted from the Recycle Bin and can't be restored.\n\nContinue?"),
+                AppLocalization.TF("{0} item(s) ({1}) worden permanent verwijderd uit de Prullenbak en kunnen niet worden teruggezet.\n\nDoorgaan?",
+                  "{0} item(s) ({1}) will be permanently deleted from the Recycle Bin and can't be restored.\n\nContinue?",
+                  plan.Count, AutoDeleteService.FormatBytes(totalBytes)),
                 "Drop Uninstaller", MessageBoxButton.YesNo, MessageBoxImage.Warning);
 
             if (answer != MessageBoxResult.Yes)
@@ -598,15 +598,16 @@ public partial class SettingsWindow : Window
 
             SetAutoDeleteStatus(t("Bezig met verwijderen…", "Deleting…"));
             var done = await StaTask.Run(() => AutoDeleteService.Execute(plan));
-            SetAutoDeleteStatus(t(
-                $"{done.Count} item(s) verwijderd ({AutoDeleteService.FormatBytes(done.Bytes)}).",
-                $"{done.Count} item(s) deleted ({AutoDeleteService.FormatBytes(done.Bytes)})."));
+            SetAutoDeleteStatus(AppLocalization.TF(
+                "{0} item(s) verwijderd ({1}).",
+                "{0} item(s) deleted ({1}).",
+                done.Count, AutoDeleteService.FormatBytes(done.Bytes)));
         }
         catch (Exception ex)
         {
             SetAutoDeleteStatus("");
             MessageBox.Show(this,
-                t($"Auto delete mislukt:\n{ex.Message}", $"Auto delete failed:\n{ex.Message}"),
+                AppLocalization.TF("Auto delete mislukt:\n{0}", "Auto delete failed:\n{0}", ex.Message),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
@@ -823,14 +824,15 @@ public partial class SettingsWindow : Window
 
             if (update is null)
             {
-                UpdateStatusText.Text = t(
-                    $"Geen nieuwere versie gevonden (je hebt v{UpdateChecker.CurrentVersion}).",
-                    $"No newer version found (you have v{UpdateChecker.CurrentVersion}).");
+                UpdateStatusText.Text = AppLocalization.TF(
+                    "Geen nieuwere versie gevonden (je hebt v{0}).",
+                    "No newer version found (you have v{0}).",
+                    UpdateChecker.CurrentVersion);
                 InstallUpdateRow.Visibility = Visibility.Collapsed;
             }
             else
             {
-                UpdateStatusText.Text = t($"Nieuwe versie beschikbaar: v{update.Version}.", $"New version available: v{update.Version}.");
+                UpdateStatusText.Text = AppLocalization.TF("Nieuwe versie beschikbaar: v{0}.", "New version available: v{0}.", update.Version);
                 SetText(InstallUpdateHint, $"v{update.Version}");
                 InstallUpdateRow.Visibility = Visibility.Visible;
             }
@@ -879,12 +881,12 @@ public partial class SettingsWindow : Window
         try
         {
             SettingsTransfer.Export(_settings, dialog.FileName);
-            InfoDialog.Show(this, t($"Geëxporteerd naar:\n{dialog.FileName}", $"Exported to:\n{dialog.FileName}"),
+            InfoDialog.Show(this, AppLocalization.TF("Geëxporteerd naar:\n{0}", "Exported to:\n{0}", dialog.FileName),
                 t("Exporteren", "Export"), "OK", _settings.Theme == "dark");
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, t($"Exporteren mislukt:\n{ex.Message}", $"Export failed:\n{ex.Message}"),
+            MessageBox.Show(this, AppLocalization.TF("Exporteren mislukt:\n{0}", "Export failed:\n{0}", ex.Message),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -921,7 +923,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, t($"Importeren mislukt:\n{ex.Message}", $"Import failed:\n{ex.Message}"),
+            MessageBox.Show(this, AppLocalization.TF("Importeren mislukt:\n{0}", "Import failed:\n{0}", ex.Message),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
@@ -939,8 +941,9 @@ public partial class SettingsWindow : Window
         }
 
         InfoDialog.Show(this,
-            t($"Geïmporteerd. {result.HistoryAdded} van {result.HistoryTotal} geschiedenis-items toegevoegd (de rest stond er al).\n\nKolomindeling wordt bij de volgende start toegepast.",
-              $"Imported. {result.HistoryAdded} of {result.HistoryTotal} history items added (the rest were already there).\n\nColumn layout is applied at the next start."),
+            AppLocalization.TF("Geïmporteerd. {0} van {1} geschiedenis-items toegevoegd (de rest stond er al).\n\nKolomindeling wordt bij de volgende start toegepast.",
+              "Imported. {0} of {1} history items added (the rest were already there).\n\nColumn layout is applied at the next start.",
+              result.HistoryAdded, result.HistoryTotal),
             t("Importeren", "Import"), "OK", _settings.Theme == "dark");
 
         // The controls on this page still show the old values; closing lets

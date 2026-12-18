@@ -75,11 +75,11 @@ public sealed class AppxPackageScanner
             RedirectStandardError = true,
             RedirectStandardOutput = true
         };
-        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Kon powershell.exe niet starten.");
+        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start powershell.exe.");
         var error = process.StandardError.ReadToEnd();
         process.WaitForExit();
         if (process.ExitCode != 0)
-            throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? $"Remove-AppxPackage gaf exitcode {process.ExitCode}." : error.Trim());
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? $"Remove-AppxPackage returned exit code {process.ExitCode}." : error.Trim());
     }
 
     private static List<T> RunJson<T>(string command)

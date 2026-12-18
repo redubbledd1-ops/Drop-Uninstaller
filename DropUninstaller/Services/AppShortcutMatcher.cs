@@ -23,7 +23,8 @@ public sealed class AppShortcutMatcher
                     App = app,
                     Shortcut = null,
                     Status = MatchStatus.NoShortcut,
-                    Reason = "Geen .lnk gevonden met passende naam in Start Menu."
+                    Reason = AppLocalization.T("Geen .lnk gevonden met passende naam in Start Menu.",
+                        "No .lnk with a matching name found in the Start Menu.")
                 });
                 continue;
             }
@@ -42,7 +43,8 @@ public sealed class AppShortcutMatcher
                     App = app,
                     Shortcut = candidate,
                     Status = MatchStatus.Mismatch,
-                    Reason = $"Shortcut wijst naar '{targetFolder}', registry naar '{referenceFolder}'."
+                    Reason = AppLocalization.TF("Shortcut wijst naar '{0}', registry naar '{1}'.",
+                        "Shortcut points to '{0}', registry to '{1}'.", targetFolder, referenceFolder)
                 });
             }
         }

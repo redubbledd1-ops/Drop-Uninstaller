@@ -46,7 +46,7 @@ public static class AppxShortcutCreator
     {
         var hr = SHParseDisplayName($"shell:AppsFolder\\{appUserModelId}", IntPtr.Zero, out var pidl, 0, out _);
         if (hr != 0 || pidl == IntPtr.Zero)
-            throw new InvalidOperationException($"App niet gevonden (HRESULT 0x{hr:X8}).");
+            throw new InvalidOperationException($"App not found (HRESULT 0x{hr:X8}).");
 
         try
         {

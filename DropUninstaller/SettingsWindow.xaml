@@ -181,9 +181,9 @@
                         </StackPanel>
                         <ContentControl Grid.Column="1" VerticalAlignment="Center" Focusable="False" IsTabStop="False">
                             <ComboBox x:Name="LanguageComboBox" Width="260" SelectionChanged="LanguageComboBox_SelectionChanged">
+                                <!-- One item per available language is added in code
+                                     (AppLocalization.Available), each in its own name. -->
                                 <ComboBoxItem x:Name="LanguageAutoItem" Tag="auto"/>
-                                <ComboBoxItem x:Name="LanguageDutchItem" Tag="nl"/>
-                                <ComboBoxItem x:Name="LanguageEnglishItem" Tag="en"/>
                             </ComboBox>
                         </ContentControl>
                     </Grid>

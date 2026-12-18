@@ -70,7 +70,7 @@ public partial class AutoDeleteWindow : Window
     {
         var t = AppLocalization.T;
 
-        Title = "Auto delete";
+        Title = t("Auto delete", "Auto delete");
         IntroText.Text = t(
             "Verwijdert oude items automatisch en permanent uit de Prullenbak. Zet één of beide regels aan. Wordt uitgevoerd bij het opstarten van Drop Uninstaller en daarna elke 10 minuten zolang de app open staat.",
             "Automatically and permanently removes old items from the Recycle Bin. Turn on one or both rules. Runs when Drop Uninstaller starts and then every 10 minutes while the app is open.");
@@ -252,8 +252,9 @@ public partial class AutoDeleteWindow : Window
 
             var totalBytes = plan.Sum(c => c.SizeBytes);
             var answer = MessageBox.Show(this,
-                t($"{plan.Count} item(s) ({AutoDeleteService.FormatBytes(totalBytes)}) worden permanent verwijderd uit de Prullenbak en kunnen niet worden teruggezet.\n\nDoorgaan?",
-                  $"{plan.Count} item(s) ({AutoDeleteService.FormatBytes(totalBytes)}) will be permanently deleted from the Recycle Bin and can't be restored.\n\nContinue?"),
+                AppLocalization.TF("{0} item(s) ({1}) worden permanent verwijderd uit de Prullenbak en kunnen niet worden teruggezet.\n\nDoorgaan?",
+                  "{0} item(s) ({1}) will be permanently deleted from the Recycle Bin and can't be restored.\n\nContinue?",
+                  plan.Count, AutoDeleteService.FormatBytes(totalBytes)),
                 "Drop Uninstaller", MessageBoxButton.YesNo, MessageBoxImage.Warning);
 
             if (answer != MessageBoxResult.Yes)
@@ -264,15 +265,16 @@ public partial class AutoDeleteWindow : Window
 
             StatusText.Text = t("Bezig met verwijderen…", "Deleting…");
             var done = await StaTask.Run(() => AutoDeleteService.Execute(plan));
-            StatusText.Text = t(
-                $"{done.Count} item(s) verwijderd ({AutoDeleteService.FormatBytes(done.Bytes)}).",
-                $"{done.Count} item(s) deleted ({AutoDeleteService.FormatBytes(done.Bytes)}).");
+            StatusText.Text = AppLocalization.TF(
+                "{0} item(s) verwijderd ({1}).",
+                "{0} item(s) deleted ({1}).",
+                done.Count, AutoDeleteService.FormatBytes(done.Bytes));
         }
         catch (Exception ex)
         {
             StatusText.Text = "";
             MessageBox.Show(this,
-                t($"Auto delete mislukt:\n{ex.Message}", $"Auto delete failed:\n{ex.Message}"),
+                AppLocalization.TF("Auto delete mislukt:\n{0}", "Auto delete failed:\n{0}", ex.Message),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally

@@ -36,6 +36,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- One translation file per language, keyed by the English sentence
+         (see Services/AppLocalization.cs). LogicalName keeps the resource
+         name exactly "DropUninstaller.Languages.<code>.json" — the default
+         naming would mangle codes like "pt-BR". -->
+    <EmbeddedResource Include="Languages\*.json" Exclude="Languages\_*.json" LogicalName="DropUninstaller.Languages.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Resource Include="Assets\app.ico" />
     <Resource Include="Assets\app-empty.ico" />
     <Resource Include="Assets\app-overflow.ico" />

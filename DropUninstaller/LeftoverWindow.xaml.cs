@@ -41,22 +41,25 @@ public partial class LeftoverWindow : Window
         _dark = dark;
 
         Title = AppLocalization.T("Resten gevonden", "Leftovers found");
-        HeaderText.Text = AppLocalization.T(
-            $"'{appName}' is verwijderd, maar deze mappen en registry-sleutels lijken er nog van over te zijn. Vink aan wat je wilt opruimen — controleer elk pad, want de herkenning gaat alleen op naam.",
-            $"'{appName}' was uninstalled, but these folders and registry keys look like they were left behind by it. Tick what you want to clean up — check each path, since they're recognised by name only.");
+        HeaderText.Text = AppLocalization.TF(
+            "'{0}' is verwijderd, maar deze mappen en registry-sleutels lijken er nog van over te zijn. Vink aan wat je wilt opruimen — controleer elk pad, want de herkenning gaat alleen op naam.",
+            "'{0}' was uninstalled, but these folders and registry keys look like they were left behind by it. Tick what you want to clean up — check each path, since they're recognised by name only.",
+            appName);
         SelectAllCheckBox.Content = AppLocalization.T("Alles selecteren", "Select all");
-        FooterText.Text = AppLocalization.T(
-            $"Mappen gaan naar de Prullenbak. Van registry-sleutels wordt eerst een back-up (.reg) gemaakt in {LeftoverRemover.BackupFolder} — dubbelklik zo'n bestand om de sleutel terug te zetten.",
-            $"Folders go to the Recycle Bin. Registry keys are first backed up (.reg) to {LeftoverRemover.BackupFolder} — double-click such a file to restore the key.");
+        FooterText.Text = AppLocalization.TF(
+            "Mappen gaan naar de Prullenbak. Van registry-sleutels wordt eerst een back-up (.reg) gemaakt in {0} — dubbelklik zo'n bestand om de sleutel terug te zetten.",
+            "Folders go to the Recycle Bin. Registry keys are first backed up (.reg) to {0} — double-click such a file to restore the key.",
+            LeftoverRemover.BackupFolder);
         DeleteButton.Content = AppLocalization.T("Geselecteerde verwijderen", "Delete selected");
         CloseButton.Content = AppLocalization.T("Niets verwijderen", "Delete nothing");
 
         if (forced is not null)
         {
             Title = AppLocalization.T("Geforceerd verwijderen", "Force remove");
-            var header = AppLocalization.T(
-                $"Dit verwijdert '{appName}' zonder zijn eigen uninstaller. Aangevinkt: de installatiemap, de vermelding in de programmalijst en de snelkoppeling. Daaronder, niet aangevinkt, mogelijke resten op naam — controleer die paden.\n\nServices, drivers of systeemonderdelen die het programma heeft geïnstalleerd worden hiermee niet opgeruimd.",
-                $"This removes '{appName}' without its own uninstaller. Ticked: the install folder, its entry in the programs list and its shortcut. Below, unticked, possible leftovers recognised by name — check those paths.\n\nServices, drivers or system components the program installed are not cleaned up by this.");
+            var header = AppLocalization.TF(
+                "Dit verwijdert '{0}' zonder zijn eigen uninstaller. Aangevinkt: de installatiemap, de vermelding in de programmalijst en de snelkoppeling. Daaronder, niet aangevinkt, mogelijke resten op naam — controleer die paden.\n\nServices, drivers of systeemonderdelen die het programma heeft geïnstalleerd worden hiermee niet opgeruimd.",
+                "This removes '{0}' without its own uninstaller. Ticked: the install folder, its entry in the programs list and its shortcut. Below, unticked, possible leftovers recognised by name — check those paths.\n\nServices, drivers or system components the program installed are not cleaned up by this.",
+                appName);
             if (forced.InstallFolderNote is { } reason)
                 header += "\n\n" + reason;
             HeaderText.Text = header;
@@ -125,9 +128,10 @@ public partial class LeftoverWindow : Window
         if (adminItems.Count > 0)
         {
             var go = ConfirmDialog.Show(this,
-                AppLocalization.T(
-                    $"{adminItems.Count} item(s) staan op een plek waar beheerdersrechten voor nodig zijn (Program Files, ProgramData of HKEY_LOCAL_MACHINE). Windows vraagt daarvoor één keer toestemming.\n\nDoorgaan?",
-                    $"{adminItems.Count} item(s) are in a location that needs administrator rights (Program Files, ProgramData or HKEY_LOCAL_MACHINE). Windows will ask for permission once.\n\nContinue?"),
+                AppLocalization.TF(
+                    "{0} item(s) staan op een plek waar beheerdersrechten voor nodig zijn (Program Files, ProgramData of HKEY_LOCAL_MACHINE). Windows vraagt daarvoor één keer toestemming.\n\nDoorgaan?",
+                    "{0} item(s) are in a location that needs administrator rights (Program Files, ProgramData or HKEY_LOCAL_MACHINE). Windows will ask for permission once.\n\nContinue?",
+                    adminItems.Count),
                 AppLocalization.T("Beheerdersrechten nodig", "Administrator rights needed"),
                 AppLocalization.T("Doorgaan", "Continue"),
                 AppLocalization.T("Overslaan", "Skip"), _dark);
@@ -157,8 +161,8 @@ public partial class LeftoverWindow : Window
         if (problems.Count > 0)
         {
             MessageBox.Show(this,
-                AppLocalization.T($"Niet alles is verwijderd:\n\n{string.Join("\n", problems)}",
-                    $"Not everything was removed:\n\n{string.Join("\n", problems)}"),
+                AppLocalization.TF("Niet alles is verwijderd:\n\n{0}",
+                    "Not everything was removed:\n\n{0}", string.Join("\n", problems)),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 

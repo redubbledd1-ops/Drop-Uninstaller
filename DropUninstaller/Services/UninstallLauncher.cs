@@ -19,7 +19,7 @@ public sealed class UninstallLauncher
             UseShellExecute = true
         };
         return Process.Start(startInfo)
-            ?? throw new InvalidOperationException($"Process.Start gaf null terug voor '{uninstallString}'.");
+            ?? throw new InvalidOperationException($"Process.Start returned null for '{uninstallString}'.");
     }
 
     public static LaunchCommand ParseCommand(string uninstallString)

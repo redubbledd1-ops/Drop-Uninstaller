@@ -149,7 +149,7 @@ public static class SettingsTransfer
     {
         static bool OneOf(string value, params string[] allowed) => allowed.Contains(value);
 
-        var ok = OneOf(s.Language, "auto", "nl", "en")
+        var ok = (s.Language == "auto" || AppLocalization.Languages.Any(l => l.Code == s.Language))
                  && OneOf(s.Theme, "light", "dark")
                  && OneOf(s.StartPage, "apps", "recyclebin")
                  && OneOf(s.RecycleBinViewMode, "details", "icons")

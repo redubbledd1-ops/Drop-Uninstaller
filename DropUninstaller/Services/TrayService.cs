@@ -112,8 +112,9 @@ public sealed class TrayService : IDisposable
         else if (_status.Count == 0)
             text = t("Drop Uninstaller — Prullenbak is leeg", "Drop Uninstaller — Recycle Bin is empty");
         else
-            text = t($"Drop Uninstaller — Prullenbak: {_status.Count} item(s), {FormatBytes(_status.Bytes)}",
-                $"Drop Uninstaller — Recycle Bin: {_status.Count} item(s), {FormatBytes(_status.Bytes)}");
+            text = AppLocalization.TF("Drop Uninstaller — Prullenbak: {0} item(s), {1}",
+                "Drop Uninstaller — Recycle Bin: {0} item(s), {1}",
+                _status.Count, FormatBytes(_status.Bytes));
 
         // NotifyIcon.Text is limited to 127 characters.
         _notifyIcon.Text = text.Length > 127 ? text[..127] : text;

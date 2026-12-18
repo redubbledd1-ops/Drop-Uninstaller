@@ -62,9 +62,10 @@ public static class ForcedRemoval
                 var named = LeftoverScanner.NameBelongsTo(Path.GetFileName(folder), app);
                 Add(new LeftoverItem(LeftoverKind.Folder, folder), preselect: named);
                 if (!named)
-                    note = AppLocalization.T(
-                        $"Let op: de installatiemap ({folder}) heeft een andere naam dan het programma en is daarom niet aangevinkt. Kijk eerst wat erin staat — er kan meer in staan dan alleen dit programma.",
-                        $"Note: the install folder ({folder}) is named differently from the program, so it isn't ticked. Check what's in it first — it may hold more than just this program.");
+                    note = AppLocalization.TF(
+                        "Let op: de installatiemap ({0}) heeft een andere naam dan het programma en is daarom niet aangevinkt. Kijk eerst wat erin staat — er kan meer in staan dan alleen dit programma.",
+                        "Note: the install folder ({0}) is named differently from the program, so it isn't ticked. Check what's in it first — it may hold more than just this program.",
+                        folder);
             }
         }
 
@@ -154,9 +155,11 @@ public static class ForcedRemoval
     /// Null when the folder is safe to offer, else why not.
     internal static string? CheckInstallFolder(string folder, IReadOnlyCollection<InstalledApp> others)
     {
-        string Refuse(string nl, string en) => AppLocalization.T(
-            $"De installatiemap ({folder}) wordt niet aangeboden: {nl}",
-            $"The install folder ({folder}) is not offered: {en}");
+        // The reason is translated on its own and then put into this sentence.
+        string Refuse(string nl, string en) => AppLocalization.TF(
+            "De installatiemap ({0}) wordt niet aangeboden: {1}",
+            "The install folder ({0}) is not offered: {1}",
+            folder, AppLocalization.T(nl, en));
 
         if (ProtectedPaths.IsProtected(folder))
             return Refuse("dat is een Windows- of systeemmap.", "it's a Windows or system folder.");
@@ -188,8 +191,10 @@ public static class ForcedRemoval
             if (string.IsNullOrWhiteSpace(otherFolder))
                 continue;
             if (IsSameOrInside(otherFolder, folder))
-                return Refuse($"'{other.DisplayName}' is daar ook geïnstalleerd.",
-                    $"'{other.DisplayName}' is installed there too.");
+                return AppLocalization.TF(
+                    "De installatiemap ({0}) wordt niet aangeboden: '{1}' is daar ook geïnstalleerd.",
+                    "The install folder ({0}) is not offered: '{1}' is installed there too.",
+                    folder, other.DisplayName);
         }
 
         return null;

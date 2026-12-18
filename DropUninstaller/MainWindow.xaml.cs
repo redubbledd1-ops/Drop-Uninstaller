@@ -547,8 +547,7 @@ public partial class MainWindow : Window
             }
 
             var confirmed = ConfirmDialog.ShowStandalone(
-                t($"Prullenbak definitief legen?\n\n{status.Count} item(s) worden permanent verwijderd en kunnen niet worden teruggehaald.",
-                  $"Permanently empty the Recycle Bin?\n\n{status.Count} item(s) will be permanently deleted and cannot be recovered."),
+                AppLocalization.TF("Prullenbak definitief legen?\n\n{0} item(s) worden permanent verwijderd en kunnen niet worden teruggehaald.", "Permanently empty the Recycle Bin?\n\n{0} item(s) will be permanently deleted and cannot be recovered.", status.Count),
                 t("Bevestig legen Prullenbak", "Confirm emptying Recycle Bin"),
                 t("Ja", "Yes"), t("Nee", "No"), _settings.Theme == "dark");
             if (!confirmed)
@@ -565,7 +564,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(t($"Kon Prullenbak niet legen:\n{ex.Message}", $"Could not empty Recycle Bin:\n{ex.Message}"), title,
+            MessageBox.Show(AppLocalization.TF("Kon Prullenbak niet legen:\n{0}", "Could not empty Recycle Bin:\n{0}", ex.Message), title,
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -582,9 +581,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            var message = t(
-                $"Prullenbak definitief legen?\n\n{status.Count} item(s) worden permanent verwijderd en kunnen niet worden teruggehaald.",
-                $"Permanently empty the Recycle Bin?\n\n{status.Count} item(s) will be permanently deleted and cannot be recovered.");
+            var message = AppLocalization.TF("Prullenbak definitief legen?\n\n{0} item(s) worden permanent verwijderd en kunnen niet worden teruggehaald.", "Permanently empty the Recycle Bin?\n\n{0} item(s) will be permanently deleted and cannot be recovered.", status.Count);
             var title = t("Bevestig legen Prullenbak", "Confirm emptying Recycle Bin");
 
             var answer = IsVisible
@@ -608,7 +605,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             _tray?.ShowBalloon("Drop Uninstaller",
-                t($"Kon Prullenbak niet legen: {ex.Message}", $"Could not empty Recycle Bin: {ex.Message}"));
+                AppLocalization.TF("Kon Prullenbak niet legen: {0}", "Could not empty Recycle Bin: {0}", ex.Message));
         }
     }
 
@@ -1004,7 +1001,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, AppLocalization.T($"Kon Prullenbak-inhoud niet lezen:\n{ex.Message}", $"Could not read Recycle Bin contents:\n{ex.Message}"),
+            MessageBox.Show(this, AppLocalization.TF("Kon Prullenbak-inhoud niet lezen:\n{0}", "Could not read Recycle Bin contents:\n{0}", ex.Message),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
@@ -1148,8 +1145,7 @@ public partial class MainWindow : Window
             var failedSet = new HashSet<string>(failed, StringComparer.OrdinalIgnoreCase);
             var names = string.Join("\n", items.Where(i => failedSet.Contains(i.Path)).Select(i => i.Name));
             MessageBox.Show(this,
-                AppLocalization.T($"Kon {failed.Count} item(s) niet terugzetten:\n{names}\n\nMogelijk bestaat de oorspronkelijke map of schijf niet meer, of het bestand is in gebruik.",
-                    $"Could not restore {failed.Count} item(s):\n{names}\n\nThe original folder or drive may no longer exist, or the file is in use."),
+                AppLocalization.TF("Kon {0} item(s) niet terugzetten:\n{1}\n\nMogelijk bestaat de oorspronkelijke map of schijf niet meer, of het bestand is in gebruik.", "Could not restore {0} item(s):\n{1}\n\nThe original folder or drive may no longer exist, or the file is in use.", failed.Count, names),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -1236,7 +1232,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, AppLocalization.T($"Kon het slepen niet voorbereiden:\n{ex.Message}", $"Could not prepare the drag:\n{ex.Message}"),
+            MessageBox.Show(this, AppLocalization.TF("Kon het slepen niet voorbereiden:\n{0}", "Could not prepare the drag:\n{0}", ex.Message),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
@@ -1312,9 +1308,7 @@ public partial class MainWindow : Window
         if (items.Count == 0)
             return;
 
-        var message = AppLocalization.T(
-            $"Weet je zeker dat je {items.Count} item(s) permanent wilt verwijderen? Dit kan niet ongedaan worden gemaakt.",
-            $"Are you sure you want to permanently delete {items.Count} item(s)? This cannot be undone.");
+        var message = AppLocalization.TF("Weet je zeker dat je {0} item(s) permanent wilt verwijderen? Dit kan niet ongedaan worden gemaakt.", "Are you sure you want to permanently delete {0} item(s)? This cannot be undone.", items.Count);
 
         var confirmed = ConfirmDialog.Show(this, message, "Drop Uninstaller",
             AppLocalization.T("Ja", "Yes"), AppLocalization.T("Nee", "No"), _settings.Theme == "dark");
@@ -1327,7 +1321,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, AppLocalization.T($"Kon niet verwijderen:\n{ex.Message}", $"Could not delete:\n{ex.Message}"),
+            MessageBox.Show(this, AppLocalization.TF("Kon niet verwijderen:\n{0}", "Could not delete:\n{0}", ex.Message),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
 
@@ -1416,9 +1410,9 @@ public partial class MainWindow : Window
     private void UpdateUninstallButtonLabel()
     {
         var plural = AppsListView.SelectedItems.Count > 1;
-        UninstallButtonText.Text = AppLocalization.T(
-            plural ? "Verwijder geselecteerde apps" : "Verwijder geselecteerde app",
-            plural ? "Uninstall selected apps" : "Uninstall selected app");
+        UninstallButtonText.Text = plural
+            ? AppLocalization.T("Verwijder geselecteerde apps", "Uninstall selected apps")
+            : AppLocalization.T("Verwijder geselecteerde app", "Uninstall selected app");
         UninstallButton.ToolTip = UninstallButtonText.Text;
         UpdateToolbarTextVisibility();
     }
@@ -1547,9 +1541,10 @@ public partial class MainWindow : Window
             SetVerticalOffset(AppsListView, scrollOffset);
 
             var mismatches = _results.Count(r => r.Status != MatchStatus.Matched);
-            Title = AppLocalization.Dutch
-                ? $"Drop Uninstaller — {_results.Count} apps, {mismatches} zonder nette match"
-                : $"Drop Uninstaller — {_results.Count} apps, {mismatches} without a clean match";
+            Title = AppLocalization.TF(
+                "Drop Uninstaller — {0} apps, {1} zonder nette match",
+                "Drop Uninstaller — {0} apps, {1} without a clean match",
+                _results.Count, mismatches);
         }
         finally
         {
@@ -1575,7 +1570,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, AppLocalization.T($"Kon Prullenbak niet openen:\n{ex.Message}", $"Could not open Recycle Bin:\n{ex.Message}"),
+            MessageBox.Show(this, AppLocalization.TF("Kon Prullenbak niet openen:\n{0}", "Could not open Recycle Bin:\n{0}", ex.Message),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -1606,7 +1601,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, AppLocalization.T($"Kon Prullenbak niet legen:\n{ex.Message}", $"Could not empty Recycle Bin:\n{ex.Message}"),
+            MessageBox.Show(this, AppLocalization.TF("Kon Prullenbak niet legen:\n{0}", "Could not empty Recycle Bin:\n{0}", ex.Message),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -1920,16 +1915,14 @@ public partial class MainWindow : Window
         if (protectedPaths.Count > 0)
         {
             var text = string.Join("\n", protectedPaths);
-            MessageBox.Show(this, AppLocalization.T(
-                    $"Dit is een map die Windows zelf nodig heeft om te werken:\n{text}\n\nDeze wordt nooit verwijderd.",
-                    $"This is a folder Windows itself needs to run:\n{text}\n\nThis will never be deleted."),
+            MessageBox.Show(this, AppLocalization.TF("Dit is een map die Windows zelf nodig heeft om te werken:\n{0}\n\nDeze wordt nooit verwijderd.", "This is a folder Windows itself needs to run:\n{0}\n\nThis will never be deleted.", text),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
 
         if (shortcutErrors.Count > 0)
         {
             var text = string.Join("\n", shortcutErrors);
-            MessageBox.Show(this, AppLocalization.T($"Kon {shortcutErrors.Count} snelkoppeling(en) niet lezen:\n{text}", $"Could not read {shortcutErrors.Count} shortcut(s):\n{text}"),
+            MessageBox.Show(this, AppLocalization.TF("Kon {0} snelkoppeling(en) niet lezen:\n{1}", "Could not read {0} shortcut(s):\n{1}", shortcutErrors.Count, text),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
 
@@ -1962,12 +1955,8 @@ public partial class MainWindow : Window
     {
         var names = string.Join("\n", displayPaths);
         var message = droppedPaths.Count == 1
-            ? AppLocalization.T(
-                $"Dit lijkt een programma, maar er is geen passende registry-installatie voor gevonden:\n{names}\n\nAutomatisch uninstallen is hiervoor niet mogelijk.\n\nWil je het bestand alsnog verwijderen (naar de Prullenbak)?",
-                $"This looks like a program, but no matching registry installation was found for it:\n{names}\n\nAutomatic uninstall is not possible for this.\n\nDo you want to delete the file anyway (to the Recycle Bin)?")
-            : AppLocalization.T(
-                $"Dit lijken {droppedPaths.Count} programma's, maar er is geen passende registry-installatie voor gevonden:\n\n{names}\n\nAutomatisch uninstallen is hiervoor niet mogelijk.\n\nWil je deze bestanden alsnog verwijderen (naar de Prullenbak)?",
-                $"These look like {droppedPaths.Count} programs, but no matching registry installation was found for them:\n\n{names}\n\nAutomatic uninstall is not possible for these.\n\nDo you want to delete these files anyway (to the Recycle Bin)?");
+            ? AppLocalization.TF("Dit lijkt een programma, maar er is geen passende registry-installatie voor gevonden:\n{0}\n\nAutomatisch uninstallen is hiervoor niet mogelijk.\n\nWil je het bestand alsnog verwijderen (naar de Prullenbak)?", "This looks like a program, but no matching registry installation was found for it:\n{0}\n\nAutomatic uninstall is not possible for this.\n\nDo you want to delete the file anyway (to the Recycle Bin)?", names)
+            : AppLocalization.TF("Dit lijken {0} programma's, maar er is geen passende registry-installatie voor gevonden:\n\n{1}\n\nAutomatisch uninstallen is hiervoor niet mogelijk.\n\nWil je deze bestanden alsnog verwijderen (naar de Prullenbak)?", "These look like {0} programs, but no matching registry installation was found for them:\n\n{1}\n\nAutomatic uninstall is not possible for these.\n\nDo you want to delete these files anyway (to the Recycle Bin)?", droppedPaths.Count, names);
 
         var delete = MessageBox.Show(this, message, "Drop Uninstaller", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (delete != MessageBoxResult.Yes)
@@ -2006,7 +1995,7 @@ public partial class MainWindow : Window
         if (errors.Count > 0)
         {
             var text = string.Join("\n", errors);
-            MessageBox.Show(this, AppLocalization.T($"Kon {errors.Count} bestand(en) niet verwijderen:\n{text}", $"Could not delete {errors.Count} file(s):\n{text}"),
+            MessageBox.Show(this, AppLocalization.TF("Kon {0} bestand(en) niet verwijderen:\n{1}", "Could not delete {0} file(s):\n{1}", errors.Count, text),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -2022,8 +2011,8 @@ public partial class MainWindow : Window
         if (!_settings.InstantDeleteNonPrograms)
         {
             var message = paths.Count == 1
-                ? AppLocalization.T($"'{names}' naar de Prullenbak verplaatsen?", $"Move '{names}' to the Recycle Bin?")
-                : AppLocalization.T($"{paths.Count} bestanden naar de Prullenbak verplaatsen?\n\n{names}", $"Move {paths.Count} files to the Recycle Bin?\n\n{names}");
+                ? AppLocalization.TF("'{0}' naar de Prullenbak verplaatsen?", "Move '{0}' to the Recycle Bin?", names)
+                : AppLocalization.TF("{0} bestanden naar de Prullenbak verplaatsen?\n\n{1}", "Move {0} files to the Recycle Bin?\n\n{1}", paths.Count, names);
 
             var confirmed = MessageBox.Show(this, message,
                 AppLocalization.T("Bevestig verwijderen", "Confirm delete"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
@@ -2051,7 +2040,7 @@ public partial class MainWindow : Window
             return;
 
         var errorText = string.Join("\n", errors);
-        MessageBox.Show(this, AppLocalization.T($"Kon {errors.Count} bestand(en) niet verwijderen:\n{errorText}", $"Could not delete {errors.Count} file(s):\n{errorText}"),
+        MessageBox.Show(this, AppLocalization.TF("Kon {0} bestand(en) niet verwijderen:\n{1}", "Could not delete {0} file(s):\n{1}", errors.Count, errorText),
             "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
     }
 
@@ -2099,9 +2088,7 @@ public partial class MainWindow : Window
 
         var dark = _settings.Theme == "dark";
         var confirmed = ConfirmDialog.Show(this,
-            AppLocalization.T(
-                $"Er is een nieuwe versie beschikbaar: v{update.Version} (jij hebt v{UpdateChecker.CurrentVersion}).\n\nNu downloaden en installeren?",
-                $"A new version is available: v{update.Version} (you have v{UpdateChecker.CurrentVersion}).\n\nDownload and install now?"),
+            AppLocalization.TF("Er is een nieuwe versie beschikbaar: v{0} (jij hebt v{1}).\n\nNu downloaden en installeren?", "A new version is available: v{0} (you have v{1}).\n\nDownload and install now?", update.Version, UpdateChecker.CurrentVersion),
             AppLocalization.T("Update beschikbaar", "Update available"),
             AppLocalization.T("Downloaden en installeren", "Download and install"),
             AppLocalization.T("Niet nu", "Not now"), dark);
@@ -2148,7 +2135,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, AppLocalization.T($"Kon update niet downloaden:\n{ex.Message}", $"Could not download the update:\n{ex.Message}"),
+            MessageBox.Show(this, AppLocalization.TF("Kon update niet downloaden:\n{0}", "Could not download the update:\n{0}", ex.Message),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -2207,11 +2194,10 @@ public partial class MainWindow : Window
                 string.Join(", ", list.Select(p => SafeProcessName(p)).Distinct(StringComparer.OrdinalIgnoreCase));
 
             var first = MessageBox.Show(this,
-                AppLocalization.T(
-                    $"'{app.DisplayName}' draait nog ({Names(processes)}).\n\n" +
-                    "Ja = afsluiten en dan verdergaan.\nNee = toch doorgaan terwijl het draait (kan resten of fouten geven).\nAnnuleren = stoppen.",
-                    $"'{app.DisplayName}' is still running ({Names(processes)}).\n\n" +
-                    "Yes = close it and continue.\nNo = continue anyway while it runs (may leave leftovers or cause errors).\nCancel = stop."),
+                AppLocalization.TF(
+                    "'{0}' draait nog ({1}).\n\nJa = afsluiten en dan verdergaan.\nNee = toch doorgaan terwijl het draait (kan resten of fouten geven).\nAnnuleren = stoppen.",
+                    "'{0}' is still running ({1}).\n\nYes = close it and continue.\nNo = continue anyway while it runs (may leave leftovers or cause errors).\nCancel = stop.",
+                    app.DisplayName, Names(processes)),
                 AppLocalization.T("Programma draait nog", "Program is still running"),
                 MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Yes);
 
@@ -2228,11 +2214,10 @@ public partial class MainWindow : Window
             while (remaining.Count > 0)
             {
                 var next = MessageBox.Show(this,
-                    AppLocalization.T(
-                        $"'{app.DisplayName}' is na 5 seconden nog niet gesloten ({Names(remaining)}). Misschien vraagt het programma nog of je iets wilt opslaan — kijk even in de taakbalk.\n\n" +
-                        "Ja = geforceerd beëindigen, zoals 'Taak beëindigen' in Taakbeheer (niet-opgeslagen werk gaat verloren).\nNee = nog 5 seconden wachten.\nAnnuleren = stoppen.",
-                        $"'{app.DisplayName}' still hasn't closed after 5 seconds ({Names(remaining)}). It may be asking whether to save something — check the taskbar.\n\n" +
-                        "Yes = force it to stop, like 'End task' in Task Manager (unsaved work is lost).\nNo = wait another 5 seconds.\nCancel = stop."),
+                    AppLocalization.TF(
+                        "'{0}' is na 5 seconden nog niet gesloten ({1}). Misschien vraagt het programma nog of je iets wilt opslaan — kijk even in de taakbalk.\n\nJa = geforceerd beëindigen, zoals 'Taak beëindigen' in Taakbeheer (niet-opgeslagen werk gaat verloren).\nNee = nog 5 seconden wachten.\nAnnuleren = stoppen.",
+                        "'{0}' still hasn't closed after 5 seconds ({1}). It may be asking whether to save something — check the taskbar.\n\nYes = force it to stop, like 'End task' in Task Manager (unsaved work is lost).\nNo = wait another 5 seconds.\nCancel = stop.",
+                        app.DisplayName, Names(remaining)),
                     AppLocalization.T("Programma sluit niet", "Program won't close"),
                     MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.No);
 
@@ -2254,11 +2239,10 @@ public partial class MainWindow : Window
                 while (remaining.Count > 0)
                 {
                     var openTaskManager = MessageBox.Show(this,
-                        AppLocalization.T(
-                            $"Windows laat Drop Uninstaller '{Names(remaining)}' niet stoppen (het draait waarschijnlijk als beheerder).\n\n" +
-                            "OK = Taakbeheer openen. Beëindig daar het proces en klik daarna hier opnieuw op OK om verder te gaan.\nAnnuleren = stoppen.",
-                            $"Windows won't let Drop Uninstaller stop '{Names(remaining)}' (it's probably running as administrator).\n\n" +
-                            "OK = open Task Manager. End the process there, then click OK here again to continue.\nCancel = stop."),
+                        AppLocalization.TF(
+                            "Windows laat Drop Uninstaller '{0}' niet stoppen (het draait waarschijnlijk als beheerder).\n\nOK = Taakbeheer openen. Beëindig daar het proces en klik daarna hier opnieuw op OK om verder te gaan.\nAnnuleren = stoppen.",
+                            "Windows won't let Drop Uninstaller stop '{0}' (it's probably running as administrator).\n\nOK = open Task Manager. End the process there, then click OK here again to continue.\nCancel = stop.",
+                            Names(remaining)),
                         AppLocalization.T("Taakbeheer nodig", "Task Manager needed"),
                         MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.OK);
 
@@ -2311,9 +2295,7 @@ public partial class MainWindow : Window
         var uninstallString = selected.App.UninstallString ?? selected.App.QuietUninstallString;
         if (string.IsNullOrWhiteSpace(uninstallString))
         {
-            await OfferForceRemoveAsync(selected, AppLocalization.T(
-                $"'{selected.App.DisplayName}' heeft geen uninstaller (geen UninstallString in de registry).",
-                $"'{selected.App.DisplayName}' has no uninstaller (no UninstallString in the registry)."));
+            await OfferForceRemoveAsync(selected, AppLocalization.TF("'{0}' heeft geen uninstaller (geen UninstallString in de registry).", "'{0}' has no uninstaller (no UninstallString in the registry).", selected.App.DisplayName));
             return;
         }
 
@@ -2324,9 +2306,7 @@ public partial class MainWindow : Window
         {
             var warning = selected.Status switch
             {
-                MatchStatus.Mismatch => AppLocalization.T(
-                    $"\n\nLET OP: de shortcut van deze app wijst naar een andere map dan de registry-installatie ({selected.Reason}). Controleer of dit echt de juiste app is voor je verdergaat.",
-                    $"\n\nWARNING: this app's shortcut points to a different folder than the registry installation ({selected.Reason}). Make sure this is really the right app before continuing."),
+                MatchStatus.Mismatch => AppLocalization.TF("\n\nLET OP: de shortcut van deze app wijst naar een andere map dan de registry-installatie ({0}). Controleer of dit echt de juiste app is voor je verdergaat.", "\n\nWARNING: this app's shortcut points to a different folder than the registry installation ({0}). Make sure this is really the right app before continuing.", selected.Reason),
                 MatchStatus.NoShortcut => AppLocalization.T(
                     "\n\nLET OP: er is geen Start Menu-snelkoppeling gevonden die bij deze naam past. Controleer dat dit de juiste registry-entry is voor je verdergaat.",
                     "\n\nWARNING: no Start Menu shortcut matching this name was found. Make sure this is the right registry entry before continuing."),
@@ -2334,9 +2314,7 @@ public partial class MainWindow : Window
             };
 
             var confirmed = MessageBox.Show(this,
-                AppLocalization.T(
-                    $"'{selected.App.DisplayName}' de-installeren?\n\nUninstallString:\n{uninstallString}{warning}\n\nDit start de uninstaller van de app zelf en kan niet ongedaan gemaakt worden.",
-                    $"Uninstall '{selected.App.DisplayName}'?\n\nUninstallString:\n{uninstallString}{warning}\n\nThis starts the app's own uninstaller and cannot be undone."),
+                AppLocalization.TF("'{0}' de-installeren?\n\nUninstallString:\n{1}{2}\n\nDit start de uninstaller van de app zelf en kan niet ongedaan gemaakt worden.", "Uninstall '{0}'?\n\nUninstallString:\n{1}{2}\n\nThis starts the app's own uninstaller and cannot be undone.", selected.App.DisplayName, uninstallString, warning),
                 AppLocalization.T("Bevestig uninstall", "Confirm uninstall"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
 
             if (confirmed != MessageBoxResult.Yes)
@@ -2352,9 +2330,7 @@ public partial class MainWindow : Window
         {
             // Most often: the uninstaller .exe is already gone (half-removed
             // program, deleted folder) — the case forcing is meant for.
-            await OfferForceRemoveAsync(selected, AppLocalization.T(
-                $"Kon de uninstaller van '{selected.App.DisplayName}' niet starten:\n{ex.Message}",
-                $"Could not start the uninstaller of '{selected.App.DisplayName}':\n{ex.Message}"));
+            await OfferForceRemoveAsync(selected, AppLocalization.TF("Kon de uninstaller van '{0}' niet starten:\n{1}", "Could not start the uninstaller of '{0}':\n{1}", selected.App.DisplayName, ex.Message));
             return;
         }
 
@@ -2403,9 +2379,7 @@ public partial class MainWindow : Window
         if (_launchedUninstallers.TryGetValue(app.RegistryKeyPath, out var uninstaller) && ProcessStopper.IsRunning(uninstaller))
         {
             var stop = ConfirmDialog.Show(this,
-                AppLocalization.T(
-                    $"De uninstaller van '{app.DisplayName}' die eerder gestart is, draait nog. Die wordt eerst gestopt.",
-                    $"The uninstaller of '{app.DisplayName}' started earlier is still running. It will be stopped first."),
+                AppLocalization.TF("De uninstaller van '{0}' die eerder gestart is, draait nog. Die wordt eerst gestopt.", "The uninstaller of '{0}' started earlier is still running. It will be stopped first.", app.DisplayName),
                 AppLocalization.T("Uninstaller stoppen", "Stop uninstaller"),
                 AppLocalization.T("Stoppen en doorgaan", "Stop and continue"),
                 AppLocalization.T("Annuleren", "Cancel"), _settings.Theme == "dark");
@@ -2430,8 +2404,7 @@ public partial class MainWindow : Window
         if (plan.Items.Count == 0)
         {
             MessageBox.Show(this,
-                AppLocalization.T($"Er is niets meer van '{app.DisplayName}' gevonden om te verwijderen.",
-                    $"Nothing of '{app.DisplayName}' was found to remove."),
+                AppLocalization.TF("Er is niets meer van '{0}' gevonden om te verwijderen.", "Nothing of '{0}' was found to remove.", app.DisplayName),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Information);
             Rescan();
             return;
@@ -2474,8 +2447,7 @@ public partial class MainWindow : Window
         if (!_settings.InstantUninstall)
         {
             var confirmed = MessageBox.Show(this,
-                AppLocalization.T($"'{selected.App.DisplayName}' (Microsoft Store-app) de-installeren?\n\nDit kan niet ongedaan gemaakt worden.",
-                    $"Uninstall '{selected.App.DisplayName}' (Microsoft Store app)?\n\nThis cannot be undone."),
+                AppLocalization.TF("'{0}' (Microsoft Store-app) de-installeren?\n\nDit kan niet ongedaan gemaakt worden.", "Uninstall '{0}' (Microsoft Store app)?\n\nThis cannot be undone.", selected.App.DisplayName),
                 AppLocalization.T("Bevestig uninstall", "Confirm uninstall"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
 
             if (confirmed != MessageBoxResult.Yes)
@@ -2490,7 +2462,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, AppLocalization.T($"Kon Store-app niet verwijderen:\n{ex.Message}", $"Could not remove Store app:\n{ex.Message}"),
+            MessageBox.Show(this, AppLocalization.TF("Kon Store-app niet verwijderen:\n{0}", "Could not remove Store app:\n{0}", ex.Message),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -2641,7 +2613,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, AppLocalization.T($"Kon snelkoppeling niet maken:\n{ex.Message}", $"Could not create shortcut:\n{ex.Message}"),
+            MessageBox.Show(this, AppLocalization.TF("Kon snelkoppeling niet maken:\n{0}", "Could not create shortcut:\n{0}", ex.Message),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -2669,7 +2641,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, AppLocalization.T($"Kon niet openen:\n{ex.Message}", $"Could not open:\n{ex.Message}"),
+            MessageBox.Show(this, AppLocalization.TF("Kon niet openen:\n{0}", "Could not open:\n{0}", ex.Message),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -2753,7 +2725,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, AppLocalization.T($"Kon locatie niet openen:\n{ex.Message}", $"Could not open location:\n{ex.Message}"),
+            MessageBox.Show(this, AppLocalization.TF("Kon locatie niet openen:\n{0}", "Could not open location:\n{0}", ex.Message),
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }

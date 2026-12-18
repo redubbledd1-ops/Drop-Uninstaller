@@ -26,9 +26,10 @@ public static class StartupNotifications
 
                 var percentFull = 100.0 * (drive.TotalSize - drive.AvailableFreeSpace) / drive.TotalSize;
                 if (percentFull >= warning.PercentFull)
-                    problems.Add(t(
-                        $"Schijf {warning.Drive}: staat {percentFull:0}% vol (grens: {warning.PercentFull}%).",
-                        $"Drive {warning.Drive}: is {percentFull:0}% full (threshold: {warning.PercentFull}%)."));
+                    problems.Add(AppLocalization.TF(
+                        "Schijf {0}: staat {1:0}% vol (grens: {2}%).",
+                        "Drive {0}: is {1:0}% full (threshold: {2}%).",
+                        warning.Drive, percentFull, warning.PercentFull));
             }
             catch
             {
@@ -39,9 +40,10 @@ public static class StartupNotifications
         if (settings.IconOverflowBySizeEnabled && binStatus is not null &&
             binStatus.Bytes >= BinIcon.OverflowBytes(settings))
         {
-            problems.Add(t(
-                $"Prullenbak is groter dan {settings.IconOverflowValue} {settings.IconOverflowUnit}.",
-                $"Recycle Bin is bigger than {settings.IconOverflowValue} {settings.IconOverflowUnit}."));
+            problems.Add(AppLocalization.TF(
+                "Prullenbak is groter dan {0} {1}.",
+                "Recycle Bin is bigger than {0} {1}.",
+                settings.IconOverflowValue, settings.IconOverflowUnit));
         }
 
         return problems;
