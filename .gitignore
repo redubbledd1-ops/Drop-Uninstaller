@@ -11,6 +11,8 @@ installer/output/
 .claude/
 backup/
 Claude outputs/
+docs/
+tools/
 
 # rommel van het systeem en de editor
 .DS_Store

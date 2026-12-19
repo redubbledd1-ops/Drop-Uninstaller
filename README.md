@@ -4,6 +4,8 @@ MacOS-inspired drag-and-drop uninstaller for Windows, with deep cleanup, Force R
 
 [**Download the latest version**](https://github.com/redubbledd1-ops/Drop-Uninstaller/releases/latest)
 
+![Drop Uninstaller main window](screenshots/main-window.png)
+
 ### Drag-and-drop uninstallation
 
 - Uninstall apps by dropping shortcuts (`.lnk`) or executables (`.exe`) onto the app or its shortcut.
@@ -88,5 +90,7 @@ Keep a record of deleted files and folders, including permanently deleted items.
 - Automatic update checks.
 - Optional background service.
 - Configurable cleanup, history, and notification settings.
+
+![Settings in the dark theme](screenshots/settings.png)
 
 [**Download the latest version**](https://github.com/redubbledd1-ops/Drop-Uninstaller/releases/latest)
