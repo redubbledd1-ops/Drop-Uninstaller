@@ -2,9 +2,11 @@
 
 MacOS-inspired drag-and-drop uninstaller for Windows, with deep cleanup, Force Remove, and a smart Windows Recycle Bin manager.
 
+
 [**Download the latest version**](https://github.com/redubbledd1-ops/Drop-Uninstaller/releases/latest)
 
-![Drop Uninstaller main window](screenshots/main-window.png)
+<img width="385" height="158" alt="fUwEmCvlnu" src="https://github.com/user-attachments/assets/96b5e498-9d09-46e1-ba1d-026fb5e2093a" />
+
 
 ### Drag-and-drop uninstallation
 
@@ -14,6 +16,8 @@ MacOS-inspired drag-and-drop uninstaller for Windows, with deep cleanup, Force R
 - Launches the original uninstaller.
 - Supports desktop applications and Microsoft Store apps.
 - Right-click context menu: **Uninstall with Drop Uninstaller**.
+
+![Drop Uninstaller main window](screenshots/main-window.png)
 
 ### Leftover cleanup
 
