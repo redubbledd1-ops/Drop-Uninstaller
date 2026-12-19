@@ -1,17 +1,12 @@
 # Drop Uninstaller
 
-macOS-inspired drag-and-drop uninstaller for Windows, with deep cleanup, Force Remove, and a smart Windows Recycle Bin manager.
+MacOS-inspired drag-and-drop uninstaller for Windows, with deep cleanup, Force Remove, and a smart Windows Recycle Bin manager.
 
-[**⬇ Download the latest version**](https://github.com/redubbledd1-ops/Drop-Uninstaller/releases/latest)
-
-**Available in 26 languages.**
-
-A simple Windows uninstaller inspired by macOS.
-Uninstall apps, remove leftovers, force-remove stubborn programs, and manage the Windows Recycle Bin.
+[**Download the latest version**](https://github.com/redubbledd1-ops/Drop-Uninstaller/releases/latest)
 
 ## Features
 
-### 🗑️ Drag-and-drop uninstallation
+### Drag-and-drop uninstallation
 
 - Uninstall apps by dropping shortcuts (`.lnk`) or executables (`.exe`) onto the app or its shortcut.
 - Automatically identifies installed programs through the Windows Registry.
@@ -20,7 +15,7 @@ Uninstall apps, remove leftovers, force-remove stubborn programs, and manage the
 - Supports desktop applications and Microsoft Store apps.
 - Right-click context menu: **Uninstall with Drop Uninstaller**.
 
-### 🧹 Leftover cleanup
+### Leftover cleanup
 
 Find and remove files, folders, and registry entries left behind after uninstalling.
 
@@ -29,22 +24,22 @@ Find and remove files, folders, and registry entries left behind after uninstall
 - Review items before removal.
 - Create `.reg` backups before registry cleanup.
 
-### ⚡ Force Remove
+### Force Remove
 
 Remove applications when their original uninstaller is missing, broken, crashes, or gets stuck.
 
-### 🔒 Running application management
+### Running application management
 
 - Detect and close running processes.
 - End tasks like in Windows Task Manager.
 - Option to force-terminate processes.
 
-### 📦 Microsoft Store support
+### Microsoft Store support
 
 - Detect and uninstall Microsoft Store (UWP) apps.
 - Create desktop shortcuts for Store apps.
 
-### ♻️ Windows Recycle Bin management
+### Windows Recycle Bin management
 
 Extended management of the standard Windows Recycle Bin.
 
@@ -54,7 +49,7 @@ Extended management of the standard Windows Recycle Bin.
 - Empty the entire Recycle Bin.
 - Right-click the app or its shortcuts to empty the Recycle Bin.
 
-### ⚙️ Automatic cleanup
+### Automatic cleanup
 
 Optional background service for automatic Recycle Bin management.
 
@@ -64,14 +59,14 @@ Optional background service for automatic Recycle Bin management.
 - Works in the background, even when the main window is closed.
 - Starts automatically with Windows when enabled.
 
-### 💾 Disk space monitoring
+### Disk space monitoring
 
 - Monitor disk usage per drive.
 - Set individual warning thresholds as a percentage of disk capacity.
 - Receive notifications when a drive exceeds its configured threshold.
 - Visual warning indicator (!) on the taskbar icon.
 
-### 📜 Deletion history
+### Deletion history
 
 Keep a record of deleted files and folders, including permanently deleted items.
 
@@ -84,12 +79,12 @@ Keep a record of deleted files and folders, including permanently deleted items.
 
 > History stores deletion information, not file contents. Permanently deleted files cannot be restored through history.
 
-### 💾 Settings and history backup
+### Settings and history backup
 
 - Export and import application settings.
 - Export and import deletion history.
 
-### 🎨 Interface and customization
+### Interface and customization
 
 - Light and dark themes.
 - 26 languages.
@@ -97,4 +92,4 @@ Keep a record of deleted files and folders, including permanently deleted items.
 - Optional background service.
 - Configurable cleanup, history, and notification settings.
 
-[**⬇ Download the latest version**](https://github.com/redubbledd1-ops/Drop-Uninstaller/releases/latest)
+[**Download the latest version**](https://github.com/redubbledd1-ops/Drop-Uninstaller/releases/latest)
