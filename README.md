@@ -66,7 +66,7 @@ Optional background service for automatic Recycle Bin management.
 - Receive notifications when a drive exceeds its configured threshold.
 - Visual warning indicator (!) on the taskbar icon.
 
-<sub>Requires the background service to perform continuous checks.</sub>
+> Requires the background service to perform continuous checks.
 
 ### Deletion history
 
