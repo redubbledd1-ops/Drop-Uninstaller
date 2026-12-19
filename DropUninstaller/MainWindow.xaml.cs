@@ -1816,6 +1816,10 @@ public partial class MainWindow : Window
     {
         // Items being dragged OUT of the Recycle Bin list must never be
         // accepted back by this window as a "delete these files" drop.
+        // Plain text dragged within the search box stays the TextBox's own.
+        if (sender is System.Windows.Controls.TextBox && !e.Data.GetDataPresent(DataFormats.FileDrop))
+            return;
+
         e.Effects = !_draggingFromBin && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
@@ -1824,6 +1828,11 @@ public partial class MainWindow : Window
     {
         if (_draggingFromBin || !e.Data.GetDataPresent(DataFormats.FileDrop))
             return;
+
+        // Also wired to the search box's PreviewDrop: handled here so the
+        // TextBox doesn't process it too and the window's own Drop doesn't
+        // run a second time.
+        e.Handled = true;
 
         var paths = (string[])e.Data.GetData(DataFormats.FileDrop);
         await ResolveAndUninstall(paths);
@@ -1900,6 +1909,8 @@ public partial class MainWindow : Window
                     break;
                 case DropClassification.Matched:
                     matchedRows.Add(item.Row!);
+                    if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                        _droppedShortcuts[item.Row!.App.RegistryKeyPath] = path;
                     break;
                 case DropClassification.ShortcutError:
                     shortcutErrors.Add($"{path}: {item.ErrorMessage}");
@@ -2496,6 +2507,12 @@ public partial class MainWindow : Window
         Close();
     }
 
+    /// The .lnk the user dropped to start an uninstall, by registry key:
+    /// it may live outside the desktop/Start menu folders the leftover
+    /// scan looks in, and once the app is gone it's a dead shortcut too.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _droppedShortcuts =
+        new(StringComparer.OrdinalIgnoreCase);
+
     private void WatchForLeftovers(InstalledApp app) => _leftoverWatches.Add(WatchForLeftoversAsync(app));
 
     /// Launching an uninstaller isn't the same as it being done — the user
@@ -2526,6 +2543,8 @@ public partial class MainWindow : Window
             return;
 
         List<LeftoverItem> items;
+        var preselected = new HashSet<LeftoverItem>();
+        _droppedShortcuts.Remove(app.RegistryKeyPath, out var droppedLnk);
         try
         {
             // A fresh scan, not _apps: that list can be minutes old (or not
@@ -2534,7 +2553,15 @@ public partial class MainWindow : Window
             items = await Task.Run(() =>
             {
                 var installed = new RegistryUninstallScanner().ScanAll().ToList();
-                return LeftoverScanner.Scan(app, installed);
+                var found = LeftoverScanner.Scan(app, installed);
+                var extra = droppedLnk is null ? Array.Empty<string>() : new[] { droppedLnk };
+                foreach (var (shortcut, broken) in LeftoverScanner.ScanShortcuts(app, installed, extra))
+                {
+                    found.Add(shortcut);
+                    if (broken)
+                        preselected.Add(shortcut);
+                }
+                return found;
             });
         }
         catch
@@ -2556,7 +2583,7 @@ public partial class MainWindow : Window
             if (_isQuickAction)
             {
                 // No list window to come back to — just the question itself.
-                LeftoverWindow.ShowStandalone(app.DisplayName, items, dark);
+                LeftoverWindow.ShowStandalone(app.DisplayName, items, dark, preselected);
                 return;
             }
 
@@ -2564,7 +2591,7 @@ public partial class MainWindow : Window
                 ShowFromTray();
             Activate();
 
-            LeftoverWindow.Show(this, app.DisplayName, items, dark);
+            LeftoverWindow.Show(this, app.DisplayName, items, dark, preselected);
         }
         finally
         {

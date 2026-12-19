@@ -78,6 +78,127 @@ public static class LeftoverScanner
             .ToList();
     }
 
+    /// Shortcuts (.lnk) the app's own uninstaller left on the desktop, in
+    /// the Start menu or pinned to the taskbar. A shortcut counts when it
+    /// points into the removed app's install folder, or when its target is
+    /// gone and its name is the app's name. Broken ones come back as
+    /// Broken = true (safe to preselect: they can't open anything anymore);
+    /// ones whose target still exists inside the old install folder are
+    /// offered unticked. Shortcuts without a file target (Store apps, URLs)
+    /// are never touched. extraShortcuts: .lnk files the user dropped onto
+    /// the app to start this uninstall, wherever they are.
+    public static List<(LeftoverItem Item, bool Broken)> ScanShortcuts(
+        InstalledApp removed, IReadOnlyCollection<InstalledApp> stillInstalled, IEnumerable<string> extraShortcuts)
+    {
+        var result = new List<(LeftoverItem, bool)>();
+        var target = AppNames.For(removed.DisplayName, removed.Publisher);
+
+        var others = stillInstalled
+            .Where(a => !string.Equals(a.RegistryKeyPath, removed.RegistryKeyPath, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var otherNames = others.Select(a => AppNames.For(a.DisplayName, a.Publisher)).ToList();
+        var otherFolders = others
+            .Select(a => a.InstallLocation)
+            .Where(l => !string.IsNullOrWhiteSpace(l))
+            .Select(l => TrimPath(l!))
+            .ToList();
+
+        // The install folder only counts when it really is this app's own:
+        // not a shared root like Program Files, and not overlapping a
+        // still-installed app's folder (two versions in one place).
+        string? installFolder = null;
+        if (!string.IsNullOrWhiteSpace(removed.InstallLocation))
+        {
+            var folder = TrimPath(removed.InstallLocation);
+            if (Path.IsPathFullyQualified(folder) &&
+                !ProtectedPaths.IsProtected(folder) &&
+                !otherFolders.Any(o => IsSameOrInside(o, folder) || IsSameOrInside(folder, o)))
+                installFolder = folder;
+        }
+
+        // Name matching is off when another installed copy carries the same
+        // name, or the name is too short to mean anything specific.
+        var nameRuleOn = target.Name.Length >= MinFoldedLength && otherNames.All(o => o.Name != target.Name);
+
+        // A safety net, not the normal case (a few hundred shortcuts take
+        // well under a second): whatever was found when it runs out is
+        // still offered, the rest is left alone.
+        var budget = System.Diagnostics.Stopwatch.StartNew();
+
+        var resolver = new ShortcutResolver();
+        foreach (var lnk in extraShortcuts.Concat(ShortcutCandidates()).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (budget.Elapsed > ShortcutScanBudget)
+                break;
+
+            string targetPath;
+            try
+            {
+                if (!File.Exists(lnk))
+                    continue;
+                targetPath = resolver.ResolveTargetPath(lnk);
+            }
+            catch
+            {
+                continue;
+            }
+
+            // Network paths and drives that aren't connected right now say
+            // nothing about whether the shortcut still works.
+            if (string.IsNullOrWhiteSpace(targetPath) || !resolver.IsOnAvailableLocalDrive(targetPath))
+                continue;
+
+            var broken = !File.Exists(targetPath) && !Directory.Exists(targetPath);
+            var inFolder = installFolder is not null && IsSameOrInside(TrimPath(targetPath), installFolder);
+
+            var lnkName = Path.GetFileNameWithoutExtension(lnk);
+            var byName = broken && nameRuleOn &&
+                         MatchesTop(lnkName, target) &&
+                         !otherNames.Any(o => MatchesTop(lnkName, o));
+
+            if (inFolder || byName)
+                result.Add((new LeftoverItem(LeftoverKind.File, lnk), broken));
+        }
+
+        return result;
+    }
+
+    private static readonly TimeSpan ShortcutScanBudget = TimeSpan.FromSeconds(10);
+
+    private static IEnumerable<string> ShortcutCandidates()
+    {
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var roots = new (string Folder, bool Recursive)[]
+        {
+            (Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), false),
+            (Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), false),
+            (Environment.GetFolderPath(Environment.SpecialFolder.Programs), true),
+            (Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), true),
+            (Path.Combine(appData, "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar"), false),
+            (Path.Combine(appData, "Microsoft", "Internet Explorer", "Quick Launch"), false),
+        };
+
+        foreach (var (folder, recursive) in roots)
+        {
+            if (string.IsNullOrEmpty(folder))
+                continue;
+
+            List<string> files;
+            try
+            {
+                files = Directory.EnumerateFiles(folder, "*.lnk",
+                    recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly).ToList();
+            }
+            catch
+            {
+                continue;
+            }
+
+            foreach (var file in files)
+                yield return file;
+        }
+    }
+
     private static bool OwnedBy(LeftoverItem candidate, AppNames other, string? otherInstallLocation)
     {
         var leafName = candidate.Path[(candidate.Path.LastIndexOf('\\') + 1)..];

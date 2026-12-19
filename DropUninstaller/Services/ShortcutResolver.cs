@@ -59,6 +59,135 @@ public sealed class ShortcutResolver
         return results;
     }
 
+    /// Just the target path, read straight from the .lnk file's LinkInfo
+    /// block ([MS-SHLLINK] 2.3) instead of through IShellLink, which costs
+    /// 15-45 ms per shortcut — too slow to sweep every desktop and Start
+    /// menu shortcut after an uninstall. Falls back to Resolve() for the
+    /// shortcuts this can't read (no LinkInfo, e.g. MSI-advertised ones, or
+    /// a non-ASCII path stored only in the ANSI code page). Also falls back
+    /// when the stored path doesn't exist: LinkInfo keeps the path as it
+    /// was when the shortcut was made (another user's profile, a moved
+    /// folder), which the shell corrects through the link's relative path —
+    /// a shortcut must never look broken only because of that.
+    public string ResolveTargetPath(string lnkPath)
+    {
+        try
+        {
+            if (TryReadLinkInfoPath(File.ReadAllBytes(lnkPath)) is { } fast &&
+                (!IsOnAvailableLocalDrive(fast) || File.Exists(fast) || Directory.Exists(fast)))
+                return fast;
+        }
+        catch (IOException)
+        {
+            throw;
+        }
+        catch
+        {
+            // malformed — let the shell try
+        }
+
+        return Resolve(lnkPath).TargetPath;
+    }
+
+    private readonly Dictionary<string, bool> _driveAvailable = new(StringComparer.OrdinalIgnoreCase);
+
+    /// False for network (UNC) paths and drive letters that aren't there
+    /// right now (an unplugged USB disk): nothing can be concluded about
+    /// such a target, and probing it — or asking the shell to — can hang
+    /// for many seconds. Cached per resolver instance.
+    public bool IsOnAvailableLocalDrive(string path)
+    {
+        if (path.StartsWith(@"\\", StringComparison.Ordinal) || !Path.IsPathFullyQualified(path))
+            return false;
+
+        var root = Path.GetPathRoot(path);
+        if (string.IsNullOrEmpty(root))
+            return false;
+
+        if (!_driveAvailable.TryGetValue(root, out var ok))
+        {
+            try
+            {
+                var drive = new DriveInfo(root);
+                ok = drive.IsReady && drive.DriveType is DriveType.Fixed or DriveType.Removable;
+            }
+            catch
+            {
+                ok = false;
+            }
+            _driveAvailable[root] = ok;
+        }
+        return ok;
+    }
+
+    private static string? TryReadLinkInfoPath(byte[] b)
+    {
+        const int HeaderSize = 0x4C;
+        if (b.Length < HeaderSize || BitConverter.ToInt32(b, 0) != HeaderSize)
+            return null;
+
+        var flags = BitConverter.ToUInt32(b, 0x14);
+        const uint HasLinkTargetIdList = 0x1, HasLinkInfo = 0x2;
+        if ((flags & HasLinkInfo) == 0)
+            return null;
+
+        var pos = HeaderSize;
+        if ((flags & HasLinkTargetIdList) != 0)
+            pos += 2 + BitConverter.ToUInt16(b, pos);
+
+        if (pos + 0x1C > b.Length)
+            return null;
+
+        var infoSize = BitConverter.ToInt32(b, pos);
+        var infoHeaderSize = BitConverter.ToInt32(b, pos + 4);
+        var infoFlags = BitConverter.ToUInt32(b, pos + 8);
+        if (pos + infoSize > b.Length || (infoFlags & 0x1) == 0) // VolumeIDAndLocalBasePath
+            return null;
+
+        string? basePath, suffix;
+        if (infoHeaderSize >= 0x24)
+        {
+            basePath = ReadUnicode(b, pos + BitConverter.ToInt32(b, pos + 0x1C), pos + infoSize);
+            suffix = ReadUnicode(b, pos + BitConverter.ToInt32(b, pos + 0x20), pos + infoSize);
+        }
+        else
+        {
+            basePath = ReadAscii(b, pos + BitConverter.ToInt32(b, pos + 0x10), pos + infoSize);
+            suffix = ReadAscii(b, pos + BitConverter.ToInt32(b, pos + 0x18), pos + infoSize);
+        }
+
+        if (string.IsNullOrEmpty(basePath) || suffix is null)
+            return null;
+
+        return basePath + suffix;
+    }
+
+    private static string? ReadUnicode(byte[] b, int start, int end)
+    {
+        if (start <= 0 || start >= end)
+            return null;
+        var i = start;
+        while (i + 1 < end && (b[i] != 0 || b[i + 1] != 0))
+            i += 2;
+        return System.Text.Encoding.Unicode.GetString(b, start, i - start);
+    }
+
+    /// The ANSI fields are in the creating machine's code page; only plain
+    /// ASCII can be decoded without knowing which one.
+    private static string? ReadAscii(byte[] b, int start, int end)
+    {
+        if (start <= 0 || start >= end)
+            return null;
+        var i = start;
+        while (i < end && b[i] != 0)
+        {
+            if (b[i] >= 0x80)
+                return null;
+            i++;
+        }
+        return System.Text.Encoding.ASCII.GetString(b, start, i - start);
+    }
+
     public ShortcutInfo Resolve(string lnkPath)
     {
         var link = (IShellLinkW)new ShellLink();

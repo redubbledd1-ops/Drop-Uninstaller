@@ -23,7 +23,7 @@ public partial class LeftoverWindow : Window
     private readonly bool _dark;
 
     private LeftoverWindow(Window? owner, string appName, IReadOnlyList<LeftoverItem> items, bool dark,
-        ForcedRemoval.Plan? forced = null)
+        ForcedRemoval.Plan? forced = null, IReadOnlySet<LeftoverItem>? preselected = null)
     {
         InitializeComponent();
         if (owner is not null)
@@ -68,7 +68,7 @@ public partial class LeftoverWindow : Window
         _rows = items.Select(item => new Row
         {
             Item = item,
-            IsChecked = forced?.Preselected.Contains(item) ?? false,
+            IsChecked = (forced?.Preselected ?? preselected)?.Contains(item) ?? false,
             KindLabel = item.Kind switch
             {
                 LeftoverKind.Folder => AppLocalization.T("Map", "Folder"),
@@ -83,14 +83,16 @@ public partial class LeftoverWindow : Window
         TitleBar.Apply(this, dark);
     }
 
-    public static void Show(Window owner, string appName, IReadOnlyList<LeftoverItem> items, bool dark) =>
-        new LeftoverWindow(owner, appName, items, dark).ShowDialog();
+    public static void Show(Window owner, string appName, IReadOnlyList<LeftoverItem> items, bool dark,
+        IReadOnlySet<LeftoverItem>? preselected = null) =>
+        new LeftoverWindow(owner, appName, items, dark, preselected: preselected).ShowDialog();
 
     public static void ShowForced(Window owner, string appName, ForcedRemoval.Plan plan, bool dark) =>
         new LeftoverWindow(owner, appName, plan.Items, dark, plan).ShowDialog();
 
-    public static void ShowStandalone(string appName, IReadOnlyList<LeftoverItem> items, bool dark) =>
-        new LeftoverWindow(null, appName, items, dark).ShowDialog();
+    public static void ShowStandalone(string appName, IReadOnlyList<LeftoverItem> items, bool dark,
+        IReadOnlySet<LeftoverItem>? preselected = null) =>
+        new LeftoverWindow(null, appName, items, dark, preselected: preselected).ShowDialog();
 
     private void UpdateButtons()
     {
