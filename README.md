@@ -4,8 +4,6 @@ MacOS-inspired drag-and-drop uninstaller for Windows, with deep cleanup, Force R
 
 [**Download the latest version**](https://github.com/redubbledd1-ops/Drop-Uninstaller/releases/latest)
 
-## Features
-
 ### Drag-and-drop uninstallation
 
 - Uninstall apps by dropping shortcuts (`.lnk`) or executables (`.exe`) onto the app or its shortcut.
@@ -28,11 +26,13 @@ Find and remove files, folders, and registry entries left behind after uninstall
 
 Remove applications when their original uninstaller is missing, broken, crashes, or gets stuck.
 
-### Running application management
+### Uninstalling apps that are still running
 
-- Detect and close running processes.
-- End tasks like in Windows Task Manager.
-- Option to force-terminate processes.
+A program that is still running is closed first, so it can be uninstalled cleanly.
+
+- Closes the app like Task Manager's "End task", including tray apps without a window.
+- Option to force-stop an app that doesn't respond.
+- Falls back to Task Manager when Windows doesn't allow the app to be closed.
 
 ### Microsoft Store support
 
@@ -66,6 +66,8 @@ Optional background service for automatic Recycle Bin management.
 - Receive notifications when a drive exceeds its configured threshold.
 - Visual warning indicator (!) on the taskbar icon.
 
+<sub>Requires the background service to perform continuous checks.</sub>
+
 ### Deletion history
 
 Keep a record of deleted files and folders, including permanently deleted items.
@@ -78,11 +80,6 @@ Keep a record of deleted files and folders, including permanently deleted items.
 - Option to disable history.
 
 > History stores deletion information, not file contents. Permanently deleted files cannot be restored through history.
-
-### Settings and history backup
-
-- Export and import application settings.
-- Export and import deletion history.
 
 ### Interface and customization
 
