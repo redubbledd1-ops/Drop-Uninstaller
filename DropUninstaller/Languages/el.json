@@ -197,6 +197,8 @@
   "Dropped files that don't look like a program (not .exe/.lnk) go straight to the Recycle Bin, with no confirmation.": "Τα αρχεία που αποθέτετε και δεν μοιάζουν με πρόγραμμα (όχι .exe/.lnk) πηγαίνουν κατευθείαν στον Κάδο Ανακύκλωσης, χωρίς επιβεβαίωση.",
   "Instantly uninstall programs": "Άμεση απεγκατάσταση προγραμμάτων",
   "A recognized program starts its uninstaller immediately, with no confirmation.": "Ένα αναγνωρισμένο πρόγραμμα ξεκινά αμέσως το πρόγραμμα απεγκατάστασής του, χωρίς επιβεβαίωση.",
+  "Automatically delete broken shortcuts": "Αυτόματη διαγραφή χαλασμένων συντομεύσεων",
+  "Shortcuts of an uninstalled program that no longer point anywhere go straight to the Recycle Bin after the uninstall, with no notification.": "Οι συντομεύσεις ενός προγράμματος που απεγκαταστάθηκε και δεν οδηγούν πλέον πουθενά μεταφέρονται αμέσως στον Κάδο Ανακύκλωσης μετά την απεγκατάσταση, χωρίς ειδοποίηση.",
   "Show 'Delete app' on right-click": "Εμφάνιση «Διαγραφή εφαρμογής» με δεξί κλικ",
   "Adds an option to the right-click menu of .exe files and shortcuts to uninstall them directly with Drop Uninstaller.": "Προσθέτει μια επιλογή στο μενού δεξιού κλικ των αρχείων .exe και των συντομεύσεων για άμεση απεγκατάστασή τους με το Drop Uninstaller.",
   "Show file extension on program names": "Εμφάνιση επέκτασης στα ονόματα προγραμμάτων",

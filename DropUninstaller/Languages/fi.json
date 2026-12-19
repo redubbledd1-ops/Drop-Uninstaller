@@ -197,6 +197,8 @@
   "Dropped files that don't look like a program (not .exe/.lnk) go straight to the Recycle Bin, with no confirmation.": "Pudotetut tiedostot, jotka eivät näytä ohjelmilta (eivät .exe/.lnk), siirretään suoraan roskakoriin ilman vahvistusta.",
   "Instantly uninstall programs": "Poista ohjelmat heti",
   "A recognized program starts its uninstaller immediately, with no confirmation.": "Tunnistettu ohjelma käynnistää asennuksen poisto-ohjelmansa heti ilman vahvistusta.",
+  "Automatically delete broken shortcuts": "Poista rikkinäiset pikakuvakkeet automaattisesti",
+  "Shortcuts of an uninstalled program that no longer point anywhere go straight to the Recycle Bin after the uninstall, with no notification.": "Poistetun ohjelman pikakuvakkeet, jotka eivät enää osoita mihinkään, siirretään asennuksen poiston jälkeen suoraan Roskakoriin ilman ilmoitusta.",
   "Show 'Delete app' on right-click": "Näytä ”Poista sovellus” hiiren kakkospainikkeella",
   "Adds an option to the right-click menu of .exe files and shortcuts to uninstall them directly with Drop Uninstaller.": "Lisää .exe-tiedostojen ja pikakuvakkeiden pikavalikkoon vaihtoehdon, jolla ne voi poistaa suoraan Drop Uninstallerilla.",
   "Show file extension on program names": "Näytä tiedostotunniste ohjelmien nimissä",

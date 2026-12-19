@@ -197,6 +197,8 @@
   "Dropped files that don't look like a program (not .exe/.lnk) go straight to the Recycle Bin, with no confirmation.": "I file trascinati che non sembrano un programma (né .exe né .lnk) finiscono subito nel Cestino, senza conferma.",
   "Instantly uninstall programs": "Disinstalla subito i programmi",
   "A recognized program starts its uninstaller immediately, with no confirmation.": "Un programma riconosciuto avvia subito il suo programma di disinstallazione, senza conferma.",
+  "Automatically delete broken shortcuts": "Elimina automaticamente i collegamenti non funzionanti",
+  "Shortcuts of an uninstalled program that no longer point anywhere go straight to the Recycle Bin after the uninstall, with no notification.": "I collegamenti di un programma disinstallato che non puntano più da nessuna parte finiscono direttamente nel Cestino dopo la disinstallazione, senza notifica.",
   "Show 'Delete app' on right-click": "Mostra «Elimina app» con il clic destro",
   "Adds an option to the right-click menu of .exe files and shortcuts to uninstall them directly with Drop Uninstaller.": "Aggiunge un'opzione al menu contestuale dei file .exe e dei collegamenti per disinstallarli direttamente con Drop Uninstaller.",
   "Show file extension on program names": "Mostra l'estensione nei nomi dei programmi",

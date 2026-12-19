@@ -12,6 +12,11 @@ public sealed class AppSettings
     public bool InstantDeleteNonPrograms { get; set; } = true;
     public bool InstantUninstall { get; set; } = true;
 
+    /// After an uninstall, shortcuts left behind that no longer open
+    /// anything go straight to the Recycle Bin instead of being listed in
+    /// the leftovers window.
+    public bool AutoRemoveBrokenShortcuts { get; set; } = true;
+
     /// "auto" (detect Dutch, else English), "nl", or "en".
     public string Language { get; set; } = "auto";
 

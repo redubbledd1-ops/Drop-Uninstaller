@@ -197,6 +197,8 @@
   "Dropped files that don't look like a program (not .exe/.lnk) go straight to the Recycle Bin, with no confirmation.": "拖放的非程式檔案 (非 .exe/.lnk) 會直接移至資源回收筒，不需確認。",
   "Instantly uninstall programs": "立即解除安裝程式",
   "A recognized program starts its uninstaller immediately, with no confirmation.": "識別出的程式會立即啟動其解除安裝程式，不需確認。",
+  "Automatically delete broken shortcuts": "自動刪除失效的捷徑",
+  "Shortcuts of an uninstalled program that no longer point anywhere go straight to the Recycle Bin after the uninstall, with no notification.": "已解除安裝程式中不再指向任何位置的捷徑，會在解除安裝後直接移到資源回收筒，不會通知。",
   "Show 'Delete app' on right-click": "在右鍵功能表中顯示「刪除應用程式」",
   "Adds an option to the right-click menu of .exe files and shortcuts to uninstall them directly with Drop Uninstaller.": "在 .exe 檔案和捷徑的右鍵功能表中新增選項，可直接使用 Drop Uninstaller 解除安裝。",
   "Show file extension on program names": "在程式名稱中顯示副檔名",

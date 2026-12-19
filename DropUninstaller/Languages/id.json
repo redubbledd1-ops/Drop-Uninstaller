@@ -197,6 +197,8 @@
   "Dropped files that don't look like a program (not .exe/.lnk) go straight to the Recycle Bin, with no confirmation.": "File yang diletakkan dan tidak tampak seperti program (bukan .exe/.lnk) langsung masuk ke Keranjang Sampah tanpa konfirmasi.",
   "Instantly uninstall programs": "Langsung copot pemasangan program",
   "A recognized program starts its uninstaller immediately, with no confirmation.": "Program yang dikenali langsung menjalankan penghapus instalasinya tanpa konfirmasi.",
+  "Automatically delete broken shortcuts": "Hapus pintasan rusak secara otomatis",
+  "Shortcuts of an uninstalled program that no longer point anywhere go straight to the Recycle Bin after the uninstall, with no notification.": "Pintasan dari program yang dihapus yang tidak lagi mengarah ke mana pun langsung dipindahkan ke Keranjang Sampah setelah penghapusan instalasi, tanpa pemberitahuan.",
   "Show 'Delete app' on right-click": "Tampilkan 'Hapus aplikasi' saat klik kanan",
   "Adds an option to the right-click menu of .exe files and shortcuts to uninstall them directly with Drop Uninstaller.": "Menambahkan opsi ke menu klik kanan file .exe dan pintasan untuk mencopot pemasangannya langsung dengan Drop Uninstaller.",
   "Show file extension on program names": "Tampilkan ekstensi file pada nama program",

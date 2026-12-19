@@ -197,6 +197,8 @@
   "Dropped files that don't look like a program (not .exe/.lnk) go straight to the Recycle Bin, with no confirmation.": "Перетягнуті файли, не схожі на програму (не .exe/.lnk), одразу переміщуються до кошика без підтвердження.",
   "Instantly uninstall programs": "Одразу видаляти програми",
   "A recognized program starts its uninstaller immediately, with no confirmation.": "Для розпізнаної програми одразу запускається деінсталятор, без підтвердження.",
+  "Automatically delete broken shortcuts": "Автоматично видаляти непрацюючі ярлики",
+  "Shortcuts of an uninstalled program that no longer point anywhere go straight to the Recycle Bin after the uninstall, with no notification.": "Ярлики видаленої програми, які більше нікуди не ведуть, після видалення одразу переміщуються в Кошик без сповіщення.",
   "Show 'Delete app' on right-click": "Показувати «Видалити програму» в контекстному меню",
   "Adds an option to the right-click menu of .exe files and shortcuts to uninstall them directly with Drop Uninstaller.": "Додає до контекстного меню файлів .exe та ярликів пункт для їх видалення безпосередньо через Drop Uninstaller.",
   "Show file extension on program names": "Показувати розширення в назвах програм",

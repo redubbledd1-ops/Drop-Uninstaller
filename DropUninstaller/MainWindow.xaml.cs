@@ -2544,6 +2544,7 @@ public partial class MainWindow : Window
 
         List<LeftoverItem> items;
         var preselected = new HashSet<LeftoverItem>();
+        var autoRemove = _settings.AutoRemoveBrokenShortcuts;
         _droppedShortcuts.Remove(app.RegistryKeyPath, out var droppedLnk);
         try
         {
@@ -2555,8 +2556,30 @@ public partial class MainWindow : Window
                 var installed = new RegistryUninstallScanner().ScanAll().ToList();
                 var found = LeftoverScanner.Scan(app, installed);
                 var extra = droppedLnk is null ? Array.Empty<string>() : new[] { droppedLnk };
-                foreach (var (shortcut, broken) in LeftoverScanner.ScanShortcuts(app, installed, extra))
+                var shortcuts = LeftoverScanner.ScanShortcuts(app, installed, extra);
+
+                // Broken ones can't open anything anymore: with the setting
+                // on they go to the Recycle Bin right away. Any that can't
+                // be removed without admin rights (Public desktop, the
+                // all-users Start menu) still show up below, ticked — only
+                // the user's own profile is tried silently, since the shell
+                // would pop up its own permission dialog for the rest.
+                var failed = new HashSet<LeftoverItem>();
+                if (autoRemove)
                 {
+                    var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).TrimEnd('\\') + "\\";
+                    var broken = shortcuts.Where(s => s.Broken).Select(s => s.Item).ToList();
+                    var tryNow = broken
+                        .Where(i => i.Path.StartsWith(profile, StringComparison.OrdinalIgnoreCase) && !LeftoverRemover.NeedsAdmin(i))
+                        .ToList();
+                    failed.UnionWith(broken.Except(tryNow));
+                    failed.UnionWith(LeftoverRemover.Remove(tryNow).Select(f => f.Item));
+                }
+
+                foreach (var (shortcut, broken) in shortcuts)
+                {
+                    if (autoRemove && broken && !failed.Contains(shortcut))
+                        continue;
                     found.Add(shortcut);
                     if (broken)
                         preselected.Add(shortcut);

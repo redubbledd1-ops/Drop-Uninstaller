@@ -62,6 +62,7 @@ public partial class SettingsWindow : Window
 
         InstantDeleteCheckBox.IsChecked = _settings.InstantDeleteNonPrograms;
         InstantUninstallCheckBox.IsChecked = _settings.InstantUninstall;
+        AutoRemoveShortcutsCheckBox.IsChecked = _settings.AutoRemoveBrokenShortcuts;
         ContextMenuUninstallCheckBox.IsChecked = _settings.ContextMenuUninstall;
         ShowFileExtensionsCheckBox.IsChecked = _settings.ShowFileExtensions;
         BackgroundServiceCheckBox.IsChecked = _settings.BackgroundService;
@@ -241,6 +242,11 @@ public partial class SettingsWindow : Window
         SetText(InstantUninstallHint, t(
             "Een herkend programma start meteen zijn uninstaller, zonder bevestiging.",
             "A recognized program starts its uninstaller immediately, with no confirmation."));
+
+        AutoRemoveShortcutsTitle.Text = t("Kapotte snelkoppelingen automatisch verwijderen", "Automatically delete broken shortcuts");
+        SetText(AutoRemoveShortcutsHint, t(
+            "Snelkoppelingen van een verwijderd programma die nergens meer naartoe wijzen, gaan na het uninstallen meteen naar de Prullenbak, zonder melding.",
+            "Shortcuts of an uninstalled program that no longer point anywhere go straight to the Recycle Bin after the uninstall, with no notification."));
 
         ContextMenuUninstallTitle.Text = t("'Verwijder app' tonen bij rechtermuisklik", "Show 'Delete app' on right-click");
         SetText(ContextMenuUninstallHint, t(
@@ -435,6 +441,12 @@ public partial class SettingsWindow : Window
     private void InstantUninstallCheckBox_Changed(object sender, RoutedEventArgs e)
     {
         _settings.InstantUninstall = InstantUninstallCheckBox.IsChecked == true;
+        _settings.Save();
+    }
+
+    private void AutoRemoveShortcutsCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        _settings.AutoRemoveBrokenShortcuts = AutoRemoveShortcutsCheckBox.IsChecked == true;
         _settings.Save();
     }
 

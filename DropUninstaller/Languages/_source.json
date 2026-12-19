@@ -200,6 +200,8 @@
   "Dropped files that don't look like a program (not .exe/.lnk) go straight to the Recycle Bin, with no confirmation.": "Gedropte bestanden die geen programma lijken (geen .exe/.lnk) gaan meteen naar de Prullenbak, zonder bevestiging.",
   "Instantly uninstall programs": "Programma's direct uninstallen",
   "A recognized program starts its uninstaller immediately, with no confirmation.": "Een herkend programma start meteen zijn uninstaller, zonder bevestiging.",
+  "Automatically delete broken shortcuts": "Kapotte snelkoppelingen automatisch verwijderen",
+  "Shortcuts of an uninstalled program that no longer point anywhere go straight to the Recycle Bin after the uninstall, with no notification.": "Snelkoppelingen van een verwijderd programma die nergens meer naartoe wijzen, gaan na het uninstallen meteen naar de Prullenbak, zonder melding.",
   "Show 'Delete app' on right-click": "'Verwijder app' tonen bij rechtermuisklik",
   "Adds an option to the right-click menu of .exe files and shortcuts to uninstall them directly with Drop Uninstaller.": "Voegt een optie toe aan het rechtermuisklik-menu van .exe-bestanden en snelkoppelingen om ze direct met Drop Uninstaller te uninstallen.",
   "Show file extension on program names": "Bestandsextensie tonen bij programmanamen",

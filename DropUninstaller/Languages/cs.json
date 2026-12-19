@@ -197,6 +197,8 @@
   "Dropped files that don't look like a program (not .exe/.lnk) go straight to the Recycle Bin, with no confirmation.": "Přetažené soubory, které nevypadají jako program (ne .exe/.lnk), jdou rovnou do Koše bez potvrzení.",
   "Instantly uninstall programs": "Ihned odinstalovat programy",
   "A recognized program starts its uninstaller immediately, with no confirmation.": "Rozpoznaný program ihned spustí svůj odinstalační program bez potvrzení.",
+  "Automatically delete broken shortcuts": "Automaticky mazat nefunkční zástupce",
+  "Shortcuts of an uninstalled program that no longer point anywhere go straight to the Recycle Bin after the uninstall, with no notification.": "Zástupci odinstalovaného programu, kteří už nikam nevedou, se po odinstalaci rovnou přesunou do Koše, bez upozornění.",
   "Show 'Delete app' on right-click": "Zobrazit „Smazat aplikaci“ po kliknutí pravým tlačítkem",
   "Adds an option to the right-click menu of .exe files and shortcuts to uninstall them directly with Drop Uninstaller.": "Přidá do místní nabídky souborů .exe a zástupců možnost odinstalovat je přímo pomocí Drop Uninstalleru.",
   "Show file extension on program names": "Zobrazit příponu u názvů programů",

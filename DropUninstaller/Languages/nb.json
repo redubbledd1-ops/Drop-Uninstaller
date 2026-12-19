@@ -197,6 +197,8 @@
   "Dropped files that don't look like a program (not .exe/.lnk) go straight to the Recycle Bin, with no confirmation.": "Filer som slippes og ikke ser ut som et program (ikke .exe/.lnk), går rett til papirkurven uten bekreftelse.",
   "Instantly uninstall programs": "Avinstaller programmer umiddelbart",
   "A recognized program starts its uninstaller immediately, with no confirmation.": "Et gjenkjent program starter avinstallasjonsprogrammet sitt umiddelbart, uten bekreftelse.",
+  "Automatically delete broken shortcuts": "Slett ødelagte snarveier automatisk",
+  "Shortcuts of an uninstalled program that no longer point anywhere go straight to the Recycle Bin after the uninstall, with no notification.": "Snarveier fra et avinstallert program som ikke lenger peker noe sted, flyttes rett til Papirkurv etter avinstalleringen, uten varsel.",
   "Show 'Delete app' on right-click": "Vis «Slett app» ved høyreklikk",
   "Adds an option to the right-click menu of .exe files and shortcuts to uninstall them directly with Drop Uninstaller.": "Legger til et valg i høyreklikkmenyen for .exe-filer og snarveier for å avinstallere dem direkte med Drop Uninstaller.",
   "Show file extension on program names": "Vis filtype i programnavn",

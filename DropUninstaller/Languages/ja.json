@@ -197,6 +197,8 @@
   "Dropped files that don't look like a program (not .exe/.lnk) go straight to the Recycle Bin, with no confirmation.": "プログラムではないと判断されたドロップ ファイル (.exe/.lnk 以外) は、確認なしでそのままごみ箱に移動されます。",
   "Instantly uninstall programs": "プログラムをすぐにアンインストール",
   "A recognized program starts its uninstaller immediately, with no confirmation.": "認識されたプログラムは、確認なしですぐにアンインストーラーが起動します。",
+  "Automatically delete broken shortcuts": "壊れたショートカットを自動的に削除",
+  "Shortcuts of an uninstalled program that no longer point anywhere go straight to the Recycle Bin after the uninstall, with no notification.": "アンインストールしたプログラムのショートカットのうち、リンク先がなくなったものは、アンインストール後に通知なしでそのままごみ箱に移動されます。",
   "Show 'Delete app' on right-click": "右クリック メニューに [アプリを削除] を表示",
   "Adds an option to the right-click menu of .exe files and shortcuts to uninstall them directly with Drop Uninstaller.": ".exe ファイルとショートカットの右クリック メニューに、Drop Uninstaller で直接アンインストールするオプションを追加します。",
   "Show file extension on program names": "プログラム名に拡張子を表示",

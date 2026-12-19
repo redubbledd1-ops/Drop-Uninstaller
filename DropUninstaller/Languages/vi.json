@@ -197,6 +197,8 @@
   "Dropped files that don't look like a program (not .exe/.lnk) go straight to the Recycle Bin, with no confirmation.": "Các tệp được thả không giống chương trình (không phải .exe/.lnk) sẽ được chuyển thẳng vào Thùng rác mà không cần xác nhận.",
   "Instantly uninstall programs": "Gỡ cài đặt chương trình ngay",
   "A recognized program starts its uninstaller immediately, with no confirmation.": "Chương trình được nhận diện sẽ khởi chạy trình gỡ cài đặt ngay lập tức mà không cần xác nhận.",
+  "Automatically delete broken shortcuts": "Tự động xóa lối tắt bị hỏng",
+  "Shortcuts of an uninstalled program that no longer point anywhere go straight to the Recycle Bin after the uninstall, with no notification.": "Các lối tắt của chương trình đã gỡ cài đặt không còn trỏ đến đâu sẽ được chuyển thẳng vào Thùng rác sau khi gỡ cài đặt, không có thông báo.",
   "Show 'Delete app' on right-click": "Hiển thị 'Xóa ứng dụng' khi bấm chuột phải",
   "Adds an option to the right-click menu of .exe files and shortcuts to uninstall them directly with Drop Uninstaller.": "Thêm một tùy chọn vào menu chuột phải của tệp .exe và lối tắt để gỡ cài đặt trực tiếp bằng Drop Uninstaller.",
   "Show file extension on program names": "Hiển thị phần mở rộng trong tên chương trình",

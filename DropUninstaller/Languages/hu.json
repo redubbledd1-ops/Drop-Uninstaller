@@ -197,6 +197,8 @@
   "Dropped files that don't look like a program (not .exe/.lnk) go straight to the Recycle Bin, with no confirmation.": "A behúzott, programnak nem tűnő fájlok (nem .exe/.lnk) megerősítés nélkül azonnal a Lomtárba kerülnek.",
   "Instantly uninstall programs": "Programok azonnali eltávolítása",
   "A recognized program starts its uninstaller immediately, with no confirmation.": "A felismert program megerősítés nélkül azonnal elindítja az eltávolítóját.",
+  "Automatically delete broken shortcuts": "Hibás parancsikonok automatikus törlése",
+  "Shortcuts of an uninstalled program that no longer point anywhere go straight to the Recycle Bin after the uninstall, with no notification.": "Az eltávolított program azon parancsikonjai, amelyek már sehová sem mutatnak, az eltávolítás után azonnal a Lomtárba kerülnek, értesítés nélkül.",
   "Show 'Delete app' on right-click": "„Alkalmazás törlése” megjelenítése jobb kattintáskor",
   "Adds an option to the right-click menu of .exe files and shortcuts to uninstall them directly with Drop Uninstaller.": "Egy lehetőséget ad az .exe fájlok és parancsikonok helyi menüjéhez, amellyel közvetlenül a Drop Uninstallerrel távolíthatók el.",
   "Show file extension on program names": "Kiterjesztés megjelenítése a programneveknél",

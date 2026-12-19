@@ -324,6 +324,21 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,18,0">
+                            <TextBlock x:Name="AutoRemoveShortcutsTitle" Style="{StaticResource RowTitleStyle}"/>
+                            <TextBlock x:Name="AutoRemoveShortcutsHint" Style="{StaticResource RowHintStyle}"/>
+                        </StackPanel>
+                        <ContentControl Grid.Column="1" VerticalAlignment="Center" Focusable="False" IsTabStop="False">
+                            <CheckBox x:Name="AutoRemoveShortcutsCheckBox" Style="{StaticResource SwitchStyle}" Checked="AutoRemoveShortcutsCheckBox_Changed" Unchecked="AutoRemoveShortcutsCheckBox_Changed"/>
+                        </ContentControl>
+                    </Grid>
+                </Border>
+                <Border Style="{StaticResource RowStyle}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,18,0">
                             <TextBlock x:Name="ContextMenuUninstallTitle" Style="{StaticResource RowTitleStyle}"/>
                             <TextBlock x:Name="ContextMenuUninstallHint" Style="{StaticResource RowHintStyle}"/>
                         </StackPanel>

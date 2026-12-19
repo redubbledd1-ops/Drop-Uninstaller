@@ -197,6 +197,8 @@
   "Dropped files that don't look like a program (not .exe/.lnk) go straight to the Recycle Bin, with no confirmation.": "Fișierele plasate care nu par a fi programe (nu .exe/.lnk) ajung direct în Coșul de reciclare, fără confirmare.",
   "Instantly uninstall programs": "Dezinstalează imediat programele",
   "A recognized program starts its uninstaller immediately, with no confirmation.": "Un program recunoscut își pornește imediat programul de dezinstalare, fără confirmare.",
+  "Automatically delete broken shortcuts": "Șterge automat comenzile rapide nefuncționale",
+  "Shortcuts of an uninstalled program that no longer point anywhere go straight to the Recycle Bin after the uninstall, with no notification.": "Comenzile rapide ale unui program dezinstalat care nu mai duc nicăieri ajung direct în Coșul de reciclare după dezinstalare, fără notificare.",
   "Show 'Delete app' on right-click": "Afișează „Șterge aplicația” la clic dreapta",
   "Adds an option to the right-click menu of .exe files and shortcuts to uninstall them directly with Drop Uninstaller.": "Adaugă o opțiune în meniul contextual al fișierelor .exe și al comenzilor rapide pentru a le dezinstala direct cu Drop Uninstaller.",
   "Show file extension on program names": "Afișează extensia la numele programelor",
