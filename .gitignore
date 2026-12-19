@@ -7,6 +7,11 @@
 DropUninstaller/bin/Release/publish-v*/
 installer/output/
 
+# Local-only folders: Claude Code worktrees, old copies and scratch output
+.claude/
+backup/
+Claude outputs/
+
 # rommel van het systeem en de editor
 .DS_Store
 Thumbs.db
