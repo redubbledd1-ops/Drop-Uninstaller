@@ -389,13 +389,13 @@ public partial class MainWindow : Window
     /// Delete key uninstalls the selected app(s), same as the "Verwijder"
     /// context menu entry/toolbar button — does nothing when nothing is
     /// selected, same as those.
-    private void AppsListView_KeyDown(object sender, KeyEventArgs e)
+    private async void AppsListView_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Delete)
             return;
 
         e.Handled = true;
-        UninstallButton_Click(sender, e);
+        await UninstallSelectedAppsAsync();
     }
 
     private static T? FindAncestor<T>(DependencyObject? node) where T : DependencyObject
@@ -553,11 +553,13 @@ public partial class MainWindow : Window
             if (!confirmed)
                 return;
 
+            var before = await StaTask.Run(RecycleBinContents.List);
             await StaTask.Run(() =>
             {
                 new RecycleBinService().Empty();
                 return true;
             });
+            RecordGoneFromBin(before);
 
             MessageBox.Show(t("Prullenbak geleegd.", "Recycle Bin emptied."), title,
                 MessageBoxButton.OK, MessageBoxImage.Information);
@@ -591,11 +593,13 @@ public partial class MainWindow : Window
             if (answer != MessageBoxResult.Yes)
                 return;
 
+            var before = await StaTask.Run(RecycleBinContents.List);
             await StaTask.Run(() =>
             {
                 new RecycleBinService().Empty();
                 return true;
             });
+            RecordGoneFromBin(before);
 
             _tray?.ShowBalloon("Drop Uninstaller", t("Prullenbak geleegd.", "Recycle Bin emptied."));
             if (IsVisible)
@@ -857,6 +861,8 @@ public partial class MainWindow : Window
         if (!ReferenceEquals(e.OriginalSource, MainTabControl))
             return;
 
+        UpdateUninstallButtonLabel();
+
         if (RecycleBinTab is not null && ReferenceEquals(MainTabControl.SelectedItem, RecycleBinTab))
             RefreshRecycleBinList();
         else if (DeletedAppsTab is not null && ReferenceEquals(MainTabControl.SelectedItem, DeletedAppsTab))
@@ -887,6 +893,7 @@ public partial class MainWindow : Window
 
         if (!ReferenceEquals(previousList, ActiveRecycleBinList))
             SelectRecycleBinPaths(selectedPaths);
+        UpdateUninstallButtonLabel();
     }
 
     private void SortByNameMenuItem_Click(object sender, RoutedEventArgs e) => SetRecycleBinSort("Name");
@@ -1325,7 +1332,22 @@ public partial class MainWindow : Window
                 "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
         }
 
+        // Only what is really gone from the bin goes into the history.
+        RecordGoneFromBin(items);
         RefreshRecycleBinList();
+    }
+
+    private void RecordGoneFromBin(IReadOnlyCollection<RecycleBinItem> items)
+    {
+        try
+        {
+            var gone = items.Where(i => !File.Exists(i.Path) && !Directory.Exists(i.Path)).ToList();
+            DeletionHistory.RecordPermanentlyDeleted(gone.Select(i => (i.Name, i.OriginalLocation)), _settings);
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write(ex, "history after permanent delete");
+        }
     }
 
     private bool FilterRecycleBinByName(object item)
@@ -1407,15 +1429,43 @@ public partial class MainWindow : Window
         }
     }
 
+    /// The toolbar's delete button acts on the tab that's open: uninstall on
+    /// Applications, permanently delete on Recycle Bin, and it's hidden on
+    /// Deleted (history has nothing to delete). It used to say "Uninstall
+    /// selected app" everywhere and silently do nothing unless the selection
+    /// was in Applications — which looked like a broken button to anyone
+    /// who selected a file in the Recycle Bin and clicked it.
     private void UpdateUninstallButtonLabel()
     {
-        var plural = AppsListView.SelectedItems.Count > 1;
-        UninstallButtonText.Text = plural
-            ? AppLocalization.T("Verwijder geselecteerde apps", "Uninstall selected apps")
-            : AppLocalization.T("Verwijder geselecteerde app", "Uninstall selected app");
+        if (UninstallButton is null || UninstallButtonText is null)
+            return;
+
+        var onBin = RecycleBinTab is not null && ReferenceEquals(MainTabControl.SelectedItem, RecycleBinTab);
+        var onDeleted = DeletedAppsTab is not null && ReferenceEquals(MainTabControl.SelectedItem, DeletedAppsTab);
+
+        UninstallButton.Visibility = onDeleted ? Visibility.Collapsed : Visibility.Visible;
+
+        int count;
+        if (onBin)
+        {
+            count = GetSelectedRecycleBinItems().Count;
+            UninstallButtonText.Text = AppLocalization.T("Geselecteerde verwijderen", "Delete selected");
+        }
+        else
+        {
+            count = AppsListView.SelectedItems.Count;
+            UninstallButtonText.Text = count > 1
+                ? AppLocalization.T("Verwijder geselecteerde apps", "Uninstall selected apps")
+                : AppLocalization.T("Verwijder geselecteerde app", "Uninstall selected app");
+        }
+
+        UninstallButton.IsEnabled = count > 0;
         UninstallButton.ToolTip = UninstallButtonText.Text;
         UpdateToolbarTextVisibility();
     }
+
+    private void RecycleBinSelection_Changed(object sender, SelectionChangedEventArgs e) =>
+        UpdateUninstallButtonLabel();
 
     /// Adds a "Leeg Prullenbak" task to the app's taskbar/Start right-click
     /// menu, so emptying the Recycle Bin doesn't require opening the window.
@@ -1594,7 +1644,9 @@ public partial class MainWindow : Window
 
         try
         {
+            var before = _recycleBinItems.ToList();
             new RecycleBinService().Empty();
+            RecordGoneFromBin(before);
             RefreshRecycleBinList();
             MessageBox.Show(this, AppLocalization.T("Prullenbak geleegd.", "Recycle Bin emptied."), "Drop Uninstaller",
                 MessageBoxButton.OK, MessageBoxImage.Information);
@@ -1699,6 +1751,8 @@ public partial class MainWindow : Window
         };
         var ordered = _settings.DeletedAppsSortDescending ? sorted.Reverse().ToList() : sorted.ToList();
 
+        UpdateDeletedAppsEmptyText(ordered.Count == 0);
+
         var signature = ComputeDeletedAppsSignature(ordered);
         if (signature == _lastDeletedAppsSignature)
             return;
@@ -1718,6 +1772,26 @@ public partial class MainWindow : Window
             DeletedAppsListView.SelectedItems.Add(row);
 
         SetVerticalOffset(DeletedAppsListView, scrollOffset);
+    }
+
+    /// An empty history used to be just an empty list — which looked broken
+    /// to anyone who deletes things in Explorer and expected to see them.
+    private void UpdateDeletedAppsEmptyText(bool empty)
+    {
+        if (!empty)
+        {
+            DeletedAppsEmptyText.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        DeletedAppsEmptyText.Text = _settings.FileHistoryRetentionDays == 0 && _settings.ProgramHistoryRetentionDays == 0
+            ? AppLocalization.T(
+                "De geschiedenis staat uit. Je kunt hem aanzetten in Instellingen > Geschiedenis.",
+                "History is turned off. You can turn it on in Settings > History.")
+            : AppLocalization.T(
+                "Nog niets verwijderd via Drop Uninstaller.\n\nHier verschijnen programma's die je met de app hebt verwijderd, bestanden die je op de app hebt gesleept, en items die definitief uit de Prullenbak zijn verwijderd.",
+                "Nothing deleted with Drop Uninstaller yet.\n\nPrograms you uninstalled with the app, files you dropped onto it, and items permanently deleted from the Recycle Bin show up here.");
+        DeletedAppsEmptyText.Visibility = Visibility.Visible;
     }
 
     private bool _appsFilterReady;
@@ -2179,6 +2253,17 @@ public partial class MainWindow : Window
     }
 
     private async void UninstallButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (RecycleBinTab is not null && ReferenceEquals(MainTabControl.SelectedItem, RecycleBinTab))
+        {
+            DeleteSelectedRecycleBinItems();
+            return;
+        }
+
+        await UninstallSelectedAppsAsync();
+    }
+
+    private async Task UninstallSelectedAppsAsync()
     {
         var selected = AppsListView.SelectedItems.Cast<AppMatchResult>().ToList();
         if (selected.Count == 0)
@@ -2720,7 +2805,7 @@ public partial class MainWindow : Window
         OpenInExplorer(path);
     }
 
-    private void DeleteAppMenuItem_Click(object sender, RoutedEventArgs e) => UninstallButton_Click(sender, e);
+    private async void DeleteAppMenuItem_Click(object sender, RoutedEventArgs e) => await UninstallSelectedAppsAsync();
 
     private void AppPropertiesMenuItem_Click(object sender, RoutedEventArgs e)
     {

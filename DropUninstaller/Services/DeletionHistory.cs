@@ -75,6 +75,67 @@ public static class DeletionHistory
         Save(entries);
     }
 
+    /// Records Recycle Bin items that were just deleted for good (selected
+    /// items, emptying the bin, automatic cleanup). Before this, only files
+    /// dropped onto the app and programs uninstalled through it were ever
+    /// recorded — someone who deletes in Explorer and empties the bin with
+    /// Drop Uninstaller saw an empty "Deleted" tab forever. An item that's
+    /// already in the history (it was dropped onto the app earlier) isn't
+    /// added a second time; the bin's display name may lack the extension,
+    /// so that comparison ignores it.
+    public static void RecordPermanentlyDeleted(IEnumerable<(string Name, string OriginalLocation)> items, AppSettings settings)
+    {
+        if (settings.FileHistoryRetentionDays == 0)
+            return;
+
+        var entries = Load();
+        var known = entries
+            .Where(e => e.Kind == DeletionKind.File && !string.IsNullOrEmpty(e.OriginalPath))
+            .SelectMany(e => new[] { e.OriginalPath, WithoutExtension(e.OriginalPath) })
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var now = DateTime.UtcNow;
+        var added = 0;
+        foreach (var (name, location) in items)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                continue;
+
+            string path;
+            try
+            {
+                path = string.IsNullOrWhiteSpace(location) ? "" : Path.Combine(location, name);
+            }
+            catch (ArgumentException)
+            {
+                path = "";
+            }
+
+            if (path.Length > 0 && (known.Contains(path) || known.Contains(WithoutExtension(path))))
+                continue;
+
+            entries.Add(new DeletionEntry { Name = name, Kind = DeletionKind.File, DeletedAtUtc = now, OriginalPath = path });
+            if (path.Length > 0)
+                known.Add(path);
+            added++;
+        }
+
+        if (added > 0)
+            Save(entries);
+
+        static string WithoutExtension(string p)
+        {
+            try
+            {
+                return Path.Combine(Path.GetDirectoryName(p) ?? "", Path.GetFileNameWithoutExtension(p));
+            }
+            catch (ArgumentException)
+            {
+                return p;
+            }
+        }
+    }
+
     /// Loads the history, dropping (and persisting the removal of) entries
     /// older than the configured retention period for their kind. Pending
     /// uninstalls are settled first: confirmed once their registry key is

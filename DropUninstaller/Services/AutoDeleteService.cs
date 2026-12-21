@@ -9,6 +9,7 @@ public sealed class AutoDeleteCandidate
 {
     public string Name { get; set; } = "";
     public string Path { get; set; } = "";
+    public string OriginalLocation { get; set; } = "";
     public DateTime? DeletedAtLocal { get; set; }
     public long SizeBytes { get; set; }
     public AutoDeleteReason Reason { get; set; }
@@ -106,10 +107,11 @@ public static class AutoDeleteService
         return result;
     }
 
-    public static AutoDeleteResult Execute(IReadOnlyList<AutoDeleteCandidate> candidates)
+    public static AutoDeleteResult Execute(IReadOnlyList<AutoDeleteCandidate> candidates, AppSettings settings)
     {
         var done = new AutoDeleteResult();
         var service = new RecycleBinService();
+        var deleted = new List<AutoDeleteCandidate>();
 
         // Chunked so one locked or failing item only costs its own chunk.
         foreach (var chunk in candidates.Chunk(25))
@@ -119,11 +121,21 @@ public static class AutoDeleteService
                 service.DeletePermanently(chunk.Select(c => c.Path));
                 done.Count += chunk.Length;
                 done.Bytes += chunk.Sum(c => c.SizeBytes);
+                deleted.AddRange(chunk);
             }
             catch
             {
                 // Best-effort — try the remaining chunks.
             }
+        }
+
+        try
+        {
+            DeletionHistory.RecordPermanentlyDeleted(deleted.Select(c => (c.Name, c.OriginalLocation)), settings);
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write(ex, "history after auto delete");
         }
 
         return done;
@@ -142,7 +154,7 @@ public static class AutoDeleteService
 
         try
         {
-            return Execute(Plan(s));
+            return Execute(Plan(s), s);
         }
         finally
         {
@@ -171,6 +183,7 @@ public static class AutoDeleteService
     {
         public string Name = "";
         public string Path = "";
+        public string OriginalLocation = "";
         public DateTime? DeletedAt;
         public long SizeBytes;
     }
@@ -179,6 +192,7 @@ public static class AutoDeleteService
     {
         Name = e.Name,
         Path = e.Path,
+        OriginalLocation = e.OriginalLocation,
         DeletedAtLocal = e.DeletedAt,
         SizeBytes = e.SizeBytes,
         Reason = reason
@@ -229,6 +243,7 @@ public static class AutoDeleteService
                 entries.Add(new BinEntry
                 {
                     Name = withDetails ? (string)bin.GetDetailsOf(item, 0) : "",
+                    OriginalLocation = withDetails ? (string)bin.GetDetailsOf(item, 1) : "",
                     Path = path,
                     DeletedAt = withDetails ? (DateTime?)ReadDeletedAt(bin, item) : null,
                     SizeBytes = (long)ReadSize(item, path)

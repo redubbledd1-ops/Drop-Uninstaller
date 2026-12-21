@@ -15,8 +15,14 @@ public sealed class RunningProcessChecker
     {
         var result = new List<Process>();
         var referenceFolder = PathHelpers.GetReferenceFolder(app);
-        if (referenceFolder is null)
+        if (referenceFolder is null || !IsAppOwnFolder(referenceFolder))
             return result;
+
+        // The folder right above also counts when it's still the app's own:
+        // an icon or uninstaller often sits in a subfolder ("...\Dell
+        // Display Manager 2\Icon") while the program runs one level up.
+        var parent = System.IO.Path.GetDirectoryName(referenceFolder);
+        var ownParent = parent is not null && IsAppOwnFolder(parent) ? parent : null;
 
         var ownId = Environment.ProcessId;
         foreach (var process in Process.GetProcesses())
@@ -24,14 +30,47 @@ public sealed class RunningProcessChecker
             if (process.Id == ownId)
                 continue;
 
+            // Only processes inside the app's folder (or its own parent,
+            // above). A process further up (explorer.exe in C:\Windows for
+            // an MSI app's C:\Windows\Installer\{GUID} icon) is not the app.
             var processFolder = PathHelpers.GetFolder(GetExecutablePath(process));
-            if (processFolder is not null && PathHelpers.IsSameOrAncestorFolder(referenceFolder, processFolder))
+            if (processFolder is not null &&
+                (processFolder == referenceFolder ||
+                 processFolder.StartsWith(referenceFolder + "\\", StringComparison.Ordinal) ||
+                 processFolder == ownParent))
                 result.Add(process);
             else
                 process.Dispose();
         }
 
         return result;
+    }
+
+    private static readonly HashSet<string> ContainerFolderNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Program Files", "Program Files (x86)", "Programs", "Common Files", "ProgramData",
+        "AppData", "Local", "Roaming", "LocalLow", "Users", "Games", "Apps", "Software", "Tools",
+    };
+
+    /// Whether the folder the app was traced to is really its own, and not
+    /// one shared by many programs: the reference folder falls back to the
+    /// uninstaller's or icon's folder when there is no InstallLocation,
+    /// which for MSI-installed and system components is C:\Windows\System32
+    /// (svchost, explorer, ... would all count as "the app"), and some
+    /// installers record a bare "D:\Program Files (x86)\" as their location.
+    internal static bool IsAppOwnFolder(string folder)
+    {
+        if (ProtectedPaths.IsProtected(folder))
+            return false;
+
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\');
+        if (!string.IsNullOrEmpty(windows) &&
+            (folder.Equals(windows, StringComparison.OrdinalIgnoreCase) ||
+             folder.StartsWith(windows + "\\", StringComparison.OrdinalIgnoreCase)))
+            return false;
+
+        var leaf = System.IO.Path.GetFileName(folder.TrimEnd('\\'));
+        return !string.IsNullOrEmpty(leaf) && !ContainerFolderNames.Contains(leaf);
     }
 
     // Process.MainModule needs PROCESS_VM_READ, which a normal-user app

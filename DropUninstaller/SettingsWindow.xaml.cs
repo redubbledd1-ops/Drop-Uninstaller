@@ -609,7 +609,7 @@ public partial class SettingsWindow : Window
             }
 
             SetAutoDeleteStatus(t("Bezig met verwijderen…", "Deleting…"));
-            var done = await StaTask.Run(() => AutoDeleteService.Execute(plan));
+            var done = await StaTask.Run(() => AutoDeleteService.Execute(plan, _settings));
             SetAutoDeleteStatus(AppLocalization.TF(
                 "{0} item(s) verwijderd ({1}).",
                 "{0} item(s) deleted ({1}).",

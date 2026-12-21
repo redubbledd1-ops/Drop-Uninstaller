@@ -1,4 +1,5 @@
 {
+  "Something went wrong: {0}\n\nThe details were saved to {1}. If this keeps happening, please attach that file to a bug report on GitHub.": "Er ging iets mis: {0}\n\nDe details staan in {1}. Blijft dit gebeuren, stuur dat bestand dan mee met een melding op GitHub.",
   "Auto delete": "Auto delete",
   "Automatically and permanently removes old items from the Recycle Bin. Turn on one or both rules. Runs when Drop Uninstaller starts and then every 10 minutes while the app is open.": "Verwijdert oude items automatisch en permanent uit de Prullenbak. Zet één of beide regels aan. Wordt uitgevoerd bij het opstarten van Drop Uninstaller en daarna elke 10 minuten zolang de app open staat.",
   "Delete after a set time": "Verwijderen na een bepaalde tijd",
@@ -100,6 +101,8 @@
   "Could not open Recycle Bin:\n{0}": "Kon Prullenbak niet openen:\n{0}",
   "Permanently empty the Recycle Bin?\n\nAll files in it will be permanently deleted and cannot be recovered.": "Prullenbak definitief legen?\n\nAlle bestanden erin worden permanent verwijderd en kunnen niet worden teruggehaald.",
   "Program": "Programma",
+  "History is turned off. You can turn it on in Settings > History.": "De geschiedenis staat uit. Je kunt hem aanzetten in Instellingen > Geschiedenis.",
+  "Nothing deleted with Drop Uninstaller yet.\n\nPrograms you uninstalled with the app, files you dropped onto it, and items permanently deleted from the Recycle Bin show up here.": "Nog niets verwijderd via Drop Uninstaller.\n\nHier verschijnen programma's die je met de app hebt verwijderd, bestanden die je op de app hebt gesleept, en items die definitief uit de Prullenbak zijn verwijderd.",
   "This is a folder Windows itself needs to run:\n{0}\n\nThis will never be deleted.": "Dit is een map die Windows zelf nodig heeft om te werken:\n{0}\n\nDeze wordt nooit verwijderd.",
   "Could not read {0} shortcut(s):\n{1}": "Kon {0} snelkoppeling(en) niet lezen:\n{1}",
   "This looks like a program, but no matching registry installation was found for it:\n{0}\n\nAutomatic uninstall is not possible for this.\n\nDo you want to delete the file anyway (to the Recycle Bin)?": "Dit lijkt een programma, maar er is geen passende registry-installatie voor gevonden:\n{0}\n\nAutomatisch uninstallen is hiervoor niet mogelijk.\n\nWil je het bestand alsnog verwijderen (naar de Prullenbak)?",

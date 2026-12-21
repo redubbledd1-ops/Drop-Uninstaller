@@ -97,7 +97,8 @@
                              Grid, to which MarqueeSelection (attached in code-behind)
                              adds drag-a-rectangle and click-empty-space-to-clear. -->
                         <Grid x:Name="RecycleBinDetailsHost" Margin="4">
-                            <ListView x:Name="RecycleBinListView" SelectionMode="Extended" KeyDown="RecycleBinList_KeyDown">
+                            <ListView x:Name="RecycleBinListView" SelectionMode="Extended" KeyDown="RecycleBinList_KeyDown"
+                                      SelectionChanged="RecycleBinSelection_Changed">
                                 <ListView.View>
                                     <GridView>
                                         <GridViewColumn x:Name="BinIconColumn" Width="35">
@@ -119,6 +120,7 @@
                         <Grid x:Name="RecycleBinIconsHost" Margin="4" Visibility="Collapsed">
                             <ListBox x:Name="RecycleBinIconsView" Background="Transparent" BorderThickness="0"
                                      SelectionMode="Extended" KeyDown="RecycleBinList_KeyDown"
+                                     SelectionChanged="RecycleBinSelection_Changed"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                      ScrollViewer.VerticalScrollBarVisibility="Auto">
                                 <ListBox.ItemsPanel>
@@ -244,6 +246,10 @@
                             </GridView>
                         </ListView.View>
                     </ListView>
+                    <TextBlock x:Name="DeletedAppsEmptyText" Visibility="Collapsed" IsHitTestVisible="False"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" Margin="40,30,40,0"
+                               MaxWidth="520" TextWrapping="Wrap" TextAlignment="Center"
+                               Foreground="{DynamicResource HintFg}"/>
                     </Grid>
                 </TabItem>
             </TabControl>

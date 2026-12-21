@@ -264,7 +264,7 @@ public partial class AutoDeleteWindow : Window
             }
 
             StatusText.Text = t("Bezig met verwijderen…", "Deleting…");
-            var done = await StaTask.Run(() => AutoDeleteService.Execute(plan));
+            var done = await StaTask.Run(() => AutoDeleteService.Execute(plan, _settings));
             StatusText.Text = AppLocalization.TF(
                 "{0} item(s) verwijderd ({1}).",
                 "{0} item(s) deleted ({1}).",

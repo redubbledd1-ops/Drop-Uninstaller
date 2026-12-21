@@ -10,6 +10,18 @@ public partial class App : Application
     // (b) start without showing a window at all (--background, at login).
     protected override void OnStartup(StartupEventArgs e)
     {
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            ErrorLog.Write(args.Exception, "background task");
+            args.SetObserved();
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            if (args.ExceptionObject is Exception ex)
+                ErrorLog.Write(ex, "fatal");
+        };
+
         var background = e.Args.Any(a => a.Equals(BackgroundHost.BackgroundArg, StringComparison.OrdinalIgnoreCase));
         var hasOtherArgs = e.Args.Any(a => !a.Equals(BackgroundHost.BackgroundArg, StringComparison.OrdinalIgnoreCase));
 
@@ -46,6 +58,42 @@ public partial class App : Application
             window.StartHidden();
         else
             window.Show();
+    }
+
+    private bool _showingError;
+
+    /// An unexpected error in a click handler (all of them async void) used
+    /// to close the app on the spot, silently. Now it's logged and shown,
+    /// and the app keeps running.
+    private void OnDispatcherUnhandledException(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
+    {
+        ErrorLog.Write(e.Exception, "UI");
+        e.Handled = true;
+
+        if (_showingError)
+            return;
+
+        _showingError = true;
+        try
+        {
+            var owner = MainWindow is { IsVisible: true } w ? w : null;
+            var text = AppLocalization.TF(
+                "Er ging iets mis: {0}\n\nDe details staan in {1}. Blijft dit gebeuren, stuur dat bestand dan mee met een melding op GitHub.",
+                "Something went wrong: {0}\n\nThe details were saved to {1}. If this keeps happening, please attach that file to a bug report on GitHub.",
+                e.Exception.Message, ErrorLog.LogPath);
+            if (owner is not null)
+                MessageBox.Show(owner, text, "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+            else
+                MessageBox.Show(text, "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        catch
+        {
+            // nothing more to do
+        }
+        finally
+        {
+            _showingError = false;
+        }
     }
 
     // Application.ThemeMode (.NET 9's built-in Fluent dark theme) was tried
