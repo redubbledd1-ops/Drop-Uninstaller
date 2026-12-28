@@ -22,6 +22,12 @@
          on every release — read at runtime by UpdateChecker to compare
          against the latest GitHub release tag. -->
     <Version>1.46.30</Version>
+    <!-- File metadata shown in Explorer's Details tab. Code signing through
+         SignPath requires the product name to equal the project name. -->
+    <Product>Drop Uninstaller</Product>
+    <AssemblyTitle>Drop Uninstaller</AssemblyTitle>
+    <Company>redubbledd1-ops</Company>
+    <Copyright>Copyright (c) 2026 redubbledd1-ops. Licensed under GPL-3.0.</Copyright>
   </PropertyGroup>
 
   <ItemGroup>

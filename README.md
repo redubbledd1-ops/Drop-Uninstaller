@@ -94,3 +94,33 @@ Keep a record of deleted files and folders, including permanently deleted items.
 ![Settings in the dark theme](screenshots/settings.png)
 
 [**Download the latest version**](https://github.com/redubbledd1-ops/Drop-Uninstaller/releases/latest)
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+> Status: application pending. Until it is approved, releases are not yet signed.
+
+Release binaries are built from this repository's source code by [GitHub Actions](.github/workflows/release.yml) and signed only after manual approval.
+
+Team roles:
+
+- Committers and reviewers: [redubbledd1-ops](https://github.com/redubbledd1-ops)
+- Approvers: [redubbledd1-ops](https://github.com/redubbledd1-ops)
+
+Changes proposed by anyone else (pull requests) are reviewed by a committer before they are merged.
+
+## Privacy
+
+Drop Uninstaller does not collect or send any personal data, and has no telemetry or tracking.
+
+The app connects to the internet only to:
+
+- check for a new version on startup, by asking GitHub for the latest release (can be turned off in Settings);
+- show this README in the About window, loaded from GitHub.
+
+Settings, deletion history and the error log are stored only on your own PC, in `%APPDATA%\DropUninstaller`.
+
+## License
+
+Drop Uninstaller is free software, licensed under the [GNU General Public License v3.0](LICENSE).

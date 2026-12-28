@@ -1,0 +1,128 @@
+# Builds Drop Uninstaller and its installer from source on GitHub's own
+# runners, so every release binary can be traced back to a commit here.
+#
+# Code signing (SignPath Foundation) switches on by itself once these are set
+# under Settings > Secrets and variables > Actions:
+#   secret   SIGNPATH_API_TOKEN
+#   variable SIGNPATH_ORGANIZATION_ID
+# Until then the build runs unsigned. Each signing request waits for manual
+# approval in SignPath, as its policy for open-source projects requires.
+#
+# Run it from the Actions tab ("Run workflow") or by pushing a tag like
+# v1.47.0. A tag also creates a draft GitHub release with the installer,
+# which you review and publish yourself.
+
+name: Build and release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  SIGNPATH_PROJECT_SLUG: Drop-Uninstaller
+  SIGNPATH_POLICY_SLUG: release-signing
+  SIGN: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Read version
+        id: version
+        shell: pwsh
+        run: |
+          [xml]$proj = Get-Content DropUninstaller/DropUninstaller.csproj
+          $version = "$($proj.Project.PropertyGroup.Version)".Trim()
+          $iss = Select-String -Path installer/DropUninstaller.iss -Pattern '#define MyAppVersion "(.+)"'
+          $issVersion = $iss.Matches[0].Groups[1].Value
+          if ($version -ne $issVersion) { throw "Version mismatch: csproj $version, installer $issVersion" }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match version v$version"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Publish app
+        run: dotnet publish DropUninstaller/DropUninstaller.csproj -c Release -o DropUninstaller/bin/Release/publish
+
+      # ---- Sign the app's own files (DropUninstaller.exe/.dll) ----
+      - name: Upload app for signing
+        if: env.SIGN == 'true'
+        id: upload-app
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-unsigned
+          path: DropUninstaller/bin/Release/publish
+
+      - name: Sign app
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ env.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ env.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: app
+          github-artifact-id: ${{ steps.upload-app.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 86400
+          output-artifact-directory: DropUninstaller/bin/Release/publish
+
+      # ---- Build the installer around the (signed) files ----
+      - name: Install Inno Setup if missing
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build installer
+        shell: pwsh
+        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer/DropUninstaller.iss'
+
+      - name: Upload installer for signing
+        if: env.SIGN == 'true'
+        id: upload-installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-unsigned
+          path: installer/output/DropUninstaller-Setup-${{ steps.version.outputs.version }}.exe
+
+      - name: Sign installer
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ env.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ env.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.upload-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 86400
+          output-artifact-directory: installer/output
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: DropUninstaller-Setup-${{ steps.version.outputs.version }}
+          path: installer/output/DropUninstaller-Setup-${{ steps.version.outputs.version }}.exe
+
+      - name: Create draft release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = '${{ steps.version.outputs.version }}'
+          gh release create "v$v" "installer/output/DropUninstaller-Setup-$v.exe" --draft --title "Drop Uninstaller $v" --generate-notes
