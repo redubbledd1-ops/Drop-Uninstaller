@@ -1,0 +1,1690 @@
+From 6544494386932ce7db17cd68d3089bb12ef85bb7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 14:15:18 +0100
+Subject: [PATCH] 1.46.0
+
+- Auto delete for the Recycle Bin: new settings page to permanently remove
+  items after a set time and/or keep the bin under a maximum size (oldest
+  first). Runs on startup and every 10 minutes while the app is open.
+- Deleted history: a program is only recorded once its uninstaller has really
+  removed it (registry key gone), so cancelling an uninstall no longer shows
+  up as deleted. One-time cleanup of earlier wrong entries.
+- Restore from the Recycle Bin no longer depends on the Windows UI language:
+  items are moved back using the original path stored in the bin, with the
+  Shell verb as fallback and an error message when it still fails.
+- Drag items out of the Recycle Bin list into Explorer, the desktop or any
+  folder.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01CqHYmQTi6WEFRbRyfCYJ9q
+---
+ DropUninstaller/AutoDeleteWindow.xaml         |  61 ++++
+ DropUninstaller/AutoDeleteWindow.xaml.cs      | 285 +++++++++++++++++
+ DropUninstaller/DropUninstaller.csproj        |   2 +-
+ DropUninstaller/MainWindow.xaml.cs            | 236 ++++++++++++++-
+ DropUninstaller/Services/AppSettings.cs       |  19 ++
+ DropUninstaller/Services/AutoDeleteService.cs | 286 ++++++++++++++++++
+ DropUninstaller/Services/DeletionHistory.cs   | 124 +++++++-
+ DropUninstaller/Services/RecycleBinActions.cs | 113 ++++++-
+ DropUninstaller/Services/RecycleBinDrag.cs    | 151 +++++++++
+ .../Services/RecycleBinMetadata.cs            |  82 +++++
+ DropUninstaller/SettingsWindow.xaml           |   5 +
+ DropUninstaller/SettingsWindow.xaml.cs        |  51 +++-
+ README.md                                     |   1 +
+ installer/DropUninstaller.iss                 |   2 +-
+ 14 files changed, 1387 insertions(+), 31 deletions(-)
+ create mode 100644 DropUninstaller/AutoDeleteWindow.xaml
+ create mode 100644 DropUninstaller/AutoDeleteWindow.xaml.cs
+ create mode 100644 DropUninstaller/Services/AutoDeleteService.cs
+ create mode 100644 DropUninstaller/Services/RecycleBinDrag.cs
+ create mode 100644 DropUninstaller/Services/RecycleBinMetadata.cs
+
+diff --git a/DropUninstaller/AutoDeleteWindow.xaml b/DropUninstaller/AutoDeleteWindow.xaml
+new file mode 100644
+index 0000000..e72e4da
+--- /dev/null
++++ b/DropUninstaller/AutoDeleteWindow.xaml
+@@ -0,0 +1,61 @@
++<Window x:Class="DropUninstaller.AutoDeleteWindow"
++        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
++        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
++        x:Name="Root"
++        Title="Auto delete" SizeToContent="Height" Width="440"
++        WindowStartupLocation="CenterOwner" ResizeMode="NoResize">
++    <!-- The dark ComboBox/Button styles live in SettingsWindow's resources;
++         the constructor copies them over so they exist once, not twice. -->
++    <StackPanel Margin="16">
++        <TextBlock x:Name="IntroText" TextWrapping="Wrap" Foreground="Gray" FontSize="11"/>
++
++        <CheckBox x:Name="AgeEnabledCheckBox" Margin="0,20,0,0"
++                  Checked="AgeEnabledCheckBox_Changed" Unchecked="AgeEnabledCheckBox_Changed"/>
++        <StackPanel x:Name="AgePanel" Orientation="Horizontal" Margin="20,8,0,0">
++            <TextBox x:Name="AgeValueTextBox" Width="70" MaxLength="5" Padding="4,3"
++                     VerticalContentAlignment="Center"
++                     PreviewTextInput="NumberTextBox_PreviewTextInput"
++                     TextChanged="AgeValueTextBox_TextChanged"
++                     LostFocus="AgeValueTextBox_LostFocus"/>
++            <ComboBox x:Name="AgeUnitComboBox" Width="130" Margin="8,0,0,0"
++                      SelectionChanged="AgeUnitComboBox_SelectionChanged">
++                <ComboBoxItem x:Name="AgeUnitHoursItem" Tag="hours"/>
++                <ComboBoxItem x:Name="AgeUnitDaysItem" Tag="days"/>
++                <ComboBoxItem x:Name="AgeUnitWeeksItem" Tag="weeks"/>
++                <ComboBoxItem x:Name="AgeUnitMonthsItem" Tag="months"/>
++            </ComboBox>
++        </StackPanel>
++        <TextBlock x:Name="AgeHint" TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="20,8,0,0"/>
++
++        <CheckBox x:Name="SizeEnabledCheckBox" Margin="0,20,0,0"
++                  Checked="SizeEnabledCheckBox_Changed" Unchecked="SizeEnabledCheckBox_Changed"/>
++        <StackPanel x:Name="SizePanel" Orientation="Horizontal" Margin="20,8,0,0">
++            <TextBox x:Name="SizeValueTextBox" Width="70" MaxLength="6" Padding="4,3"
++                     VerticalContentAlignment="Center"
++                     PreviewTextInput="NumberTextBox_PreviewTextInput"
++                     TextChanged="SizeValueTextBox_TextChanged"
++                     LostFocus="SizeValueTextBox_LostFocus"/>
++            <ComboBox x:Name="SizeUnitComboBox" Width="130" Margin="8,0,0,0"
++                      SelectionChanged="SizeUnitComboBox_SelectionChanged">
++                <ComboBoxItem Tag="MB" Content="MB"/>
++                <ComboBoxItem Tag="GB" Content="GB"/>
++            </ComboBox>
++        </StackPanel>
++        <TextBlock x:Name="SizeHint" TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="20,8,0,0"/>
++
++        <TextBlock x:Name="WarningText" TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,20,0,0"/>
++
++        <Grid Margin="0,20,0,0">
++            <Grid.ColumnDefinitions>
++                <ColumnDefinition Width="*"/>
++                <ColumnDefinition Width="Auto"/>
++            </Grid.ColumnDefinitions>
++            <StackPanel Grid.Column="0" Orientation="Horizontal">
++                <Button x:Name="RunNowButton" Padding="12,6" Click="RunNowButton_Click"/>
++                <TextBlock x:Name="StatusText" Margin="12,0,0,0" VerticalAlignment="Center"
++                           TextWrapping="Wrap" MaxWidth="190" FontSize="11"/>
++            </StackPanel>
++            <Button x:Name="CloseButton" Grid.Column="1" Padding="12,6" Click="CloseButton_Click"/>
++        </Grid>
++    </StackPanel>
++</Window>
+diff --git a/DropUninstaller/AutoDeleteWindow.xaml.cs b/DropUninstaller/AutoDeleteWindow.xaml.cs
+new file mode 100644
+index 0000000..7d2b08a
+--- /dev/null
++++ b/DropUninstaller/AutoDeleteWindow.xaml.cs
+@@ -0,0 +1,285 @@
++using System.Linq;
++using System.Windows;
++using System.Windows.Controls;
++using System.Windows.Controls.Primitives;
++using System.Windows.Input;
++using DropUninstaller.Services;
++
++namespace DropUninstaller;
++
++/// Settings page for auto delete of the Recycle Bin: delete items after a
++/// set time and/or keep the bin under a maximum size by removing the oldest
++/// items first. Like SettingsWindow, every change saves immediately.
++public partial class AutoDeleteWindow : Window
++{
++    private readonly AppSettings _settings;
++    private bool _loaded;
++
++    public AutoDeleteWindow(AppSettings settings, ResourceDictionary sharedStyles)
++    {
++        InitializeComponent();
++        _settings = settings;
++
++        foreach (var key in new[] { "DarkComboBoxItemStyle", "DarkComboBoxStyle", "DarkButtonStyle" })
++        {
++            if (sharedStyles.Contains(key))
++                Resources[key] = sharedStyles[key];
++        }
++
++        PreviewKeyDown += (_, e) =>
++        {
++            if (e.Key == Key.Escape)
++                Close();
++        };
++
++        foreach (var comboBox in new[] { AgeUnitComboBox, SizeUnitComboBox })
++        {
++            // Same fix as SettingsWindow: always drop down underneath.
++            comboBox.Loaded += (_, _) =>
++            {
++                var popup = comboBox.Template.FindName("PART_Popup", comboBox) as Popup
++                    ?? comboBox.Template.FindName("Popup", comboBox) as Popup;
++                if (popup is not null)
++                    popup.Placement = PlacementMode.Bottom;
++            };
++        }
++
++        ApplyLanguageTexts();
++        ApplyTheme();
++
++        AgeEnabledCheckBox.IsChecked = _settings.AutoDeleteByAge;
++        AgeValueTextBox.Text = _settings.AutoDeleteAgeValue.ToString();
++        AgeUnitComboBox.SelectedItem = _settings.AutoDeleteAgeUnit switch
++        {
++            "hours" => AgeUnitHoursItem,
++            "weeks" => AgeUnitWeeksItem,
++            "months" => AgeUnitMonthsItem,
++            _ => AgeUnitDaysItem
++        };
++
++        SizeEnabledCheckBox.IsChecked = _settings.AutoDeleteBySize;
++        SizeValueTextBox.Text = _settings.AutoDeleteMaxSizeValue.ToString();
++        SizeUnitComboBox.SelectedItem = SizeUnitComboBox.Items.Cast<ComboBoxItem>()
++            .First(item => (string)item.Tag == (_settings.AutoDeleteMaxSizeUnit == "MB" ? "MB" : "GB"));
++
++        UpdateEnabledStates();
++        _loaded = true;
++    }
++
++    private void ApplyLanguageTexts()
++    {
++        var t = AppLocalization.T;
++
++        Title = "Auto delete";
++        IntroText.Text = t(
++            "Verwijdert oude items automatisch en permanent uit de Prullenbak. Zet één of beide regels aan. Wordt uitgevoerd bij het opstarten van Drop Uninstaller en daarna elke 10 minuten zolang de app open staat.",
++            "Automatically and permanently removes old items from the Recycle Bin. Turn on one or both rules. Runs when Drop Uninstaller starts and then every 10 minutes while the app is open.");
++
++        AgeEnabledCheckBox.Content = t("Verwijderen na een bepaalde tijd", "Delete after a set time");
++        AgeHint.Text = t(
++            "Items die langer dan dit in de Prullenbak staan, worden permanent verwijderd.",
++            "Items that have been in the Recycle Bin longer than this are permanently deleted.");
++        AgeUnitHoursItem.Content = t("Uur", "Hours");
++        AgeUnitDaysItem.Content = t("Dagen", "Days");
++        AgeUnitWeeksItem.Content = t("Weken", "Weeks");
++        AgeUnitMonthsItem.Content = t("Maanden", "Months");
++
++        SizeEnabledCheckBox.Content = t("Maximale grootte van de Prullenbak", "Maximum Recycle Bin size");
++        SizeHint.Text = t(
++            "Wordt de Prullenbak groter dan dit, dan worden de oudste bestanden permanent verwijderd tot hij er weer onder zit.",
++            "If the Recycle Bin grows larger than this, the oldest files are permanently deleted until it is back under the limit.");
++
++        WarningText.Text = t(
++            "Let op: wat hier wordt verwijderd, kun je niet meer terugzetten.",
++            "Note: anything deleted here can't be restored.");
++
++        RunNowButton.Content = t("Nu uitvoeren…", "Run now…");
++        CloseButton.Content = t("Sluiten", "Close");
++    }
++
++    private void ApplyTheme()
++    {
++        var dark = _settings.Theme == "dark";
++
++        ThemeColors.Apply(Resources, dark);
++
++        Background = dark ? System.Windows.Media.Brushes.Black : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(240, 240, 240));
++        Foreground = dark ? System.Windows.Media.Brushes.White : System.Windows.Media.Brushes.Black;
++
++        var controlFg = Foreground;
++        AgeEnabledCheckBox.Foreground = controlFg;
++        SizeEnabledCheckBox.Foreground = controlFg;
++        StatusText.Foreground = controlFg;
++
++        var darkButtonStyle = dark ? (Style)FindResource("DarkButtonStyle") : null;
++        foreach (var button in new[] { RunNowButton, CloseButton })
++        {
++            button.Style = darkButtonStyle;
++            button.Background = dark
++                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(24, 24, 24))
++                : System.Windows.SystemColors.ControlBrush;
++            button.Foreground = controlFg;
++        }
++
++        var darkComboStyle = dark ? (Style)FindResource("DarkComboBoxStyle") : null;
++        foreach (var comboBox in new[] { AgeUnitComboBox, SizeUnitComboBox })
++        {
++            comboBox.Foreground = controlFg;
++            comboBox.Style = darkComboStyle;
++        }
++
++        foreach (var textBox in new[] { AgeValueTextBox, SizeValueTextBox })
++        {
++            if (dark)
++            {
++                textBox.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(24, 24, 24));
++                textBox.Foreground = System.Windows.Media.Brushes.White;
++                textBox.CaretBrush = System.Windows.Media.Brushes.White;
++                textBox.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(85, 85, 85));
++            }
++            else
++            {
++                textBox.ClearValue(Control.BackgroundProperty);
++                textBox.ClearValue(Control.ForegroundProperty);
++                textBox.ClearValue(TextBoxBase.CaretBrushProperty);
++                textBox.ClearValue(Control.BorderBrushProperty);
++            }
++        }
++    }
++
++    private void UpdateEnabledStates()
++    {
++        var ageOn = AgeEnabledCheckBox.IsChecked == true;
++        AgePanel.IsEnabled = ageOn;
++        AgePanel.Opacity = ageOn ? 1 : 0.5;
++
++        var sizeOn = SizeEnabledCheckBox.IsChecked == true;
++        SizePanel.IsEnabled = sizeOn;
++        SizePanel.Opacity = sizeOn ? 1 : 0.5;
++    }
++
++    private void NumberTextBox_PreviewTextInput(object sender, TextCompositionEventArgs e) =>
++        e.Handled = !e.Text.All(char.IsDigit);
++
++    private static bool TryParseValue(string text, out int value) =>
++        int.TryParse(text, out value) && value > 0;
++
++    private void AgeEnabledCheckBox_Changed(object sender, RoutedEventArgs e)
++    {
++        if (!_loaded)
++            return;
++
++        _settings.AutoDeleteByAge = AgeEnabledCheckBox.IsChecked == true;
++        _settings.Save();
++        UpdateEnabledStates();
++    }
++
++    private void AgeValueTextBox_TextChanged(object sender, TextChangedEventArgs e)
++    {
++        if (!_loaded || !TryParseValue(AgeValueTextBox.Text, out var value))
++            return;
++
++        _settings.AutoDeleteAgeValue = value;
++        _settings.Save();
++    }
++
++    // An empty or zero value isn't saved while typing; on leaving the box,
++    // snap back to the last valid value so what's shown is what's active.
++    private void AgeValueTextBox_LostFocus(object sender, RoutedEventArgs e) =>
++        AgeValueTextBox.Text = _settings.AutoDeleteAgeValue.ToString();
++
++    private void AgeUnitComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
++    {
++        if (!_loaded || AgeUnitComboBox.SelectedItem is not ComboBoxItem item)
++            return;
++
++        _settings.AutoDeleteAgeUnit = (string)item.Tag;
++        _settings.Save();
++    }
++
++    private void SizeEnabledCheckBox_Changed(object sender, RoutedEventArgs e)
++    {
++        if (!_loaded)
++            return;
++
++        _settings.AutoDeleteBySize = SizeEnabledCheckBox.IsChecked == true;
++        _settings.Save();
++        UpdateEnabledStates();
++    }
++
++    private void SizeValueTextBox_TextChanged(object sender, TextChangedEventArgs e)
++    {
++        if (!_loaded || !TryParseValue(SizeValueTextBox.Text, out var value))
++            return;
++
++        _settings.AutoDeleteMaxSizeValue = value;
++        _settings.Save();
++    }
++
++    private void SizeValueTextBox_LostFocus(object sender, RoutedEventArgs e) =>
++        SizeValueTextBox.Text = _settings.AutoDeleteMaxSizeValue.ToString();
++
++    private void SizeUnitComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
++    {
++        if (!_loaded || SizeUnitComboBox.SelectedItem is not ComboBoxItem item)
++            return;
++
++        _settings.AutoDeleteMaxSizeUnit = (string)item.Tag;
++        _settings.Save();
++    }
++
++    private async void RunNowButton_Click(object sender, RoutedEventArgs e)
++    {
++        var t = AppLocalization.T;
++
++        if (!AutoDeleteService.IsActive(_settings))
++        {
++            StatusText.Text = t("Zet eerst minstens één regel aan.", "Turn on at least one rule first.");
++            return;
++        }
++
++        RunNowButton.IsEnabled = false;
++        StatusText.Text = t("Bezig met controleren…", "Checking…");
++
++        try
++        {
++            var plan = await StaTask.Run(() => AutoDeleteService.Plan(_settings));
++            if (plan.Count == 0)
++            {
++                StatusText.Text = t("Niets te verwijderen.", "Nothing to delete.");
++                return;
++            }
++
++            var totalBytes = plan.Sum(c => c.SizeBytes);
++            var answer = MessageBox.Show(this,
++                t($"{plan.Count} item(s) ({AutoDeleteService.FormatBytes(totalBytes)}) worden permanent verwijderd uit de Prullenbak en kunnen niet worden teruggezet.\n\nDoorgaan?",
++                  $"{plan.Count} item(s) ({AutoDeleteService.FormatBytes(totalBytes)}) will be permanently deleted from the Recycle Bin and can't be restored.\n\nContinue?"),
++                "Drop Uninstaller", MessageBoxButton.YesNo, MessageBoxImage.Warning);
++
++            if (answer != MessageBoxResult.Yes)
++            {
++                StatusText.Text = "";
++                return;
++            }
++
++            StatusText.Text = t("Bezig met verwijderen…", "Deleting…");
++            var done = await StaTask.Run(() => AutoDeleteService.Execute(plan));
++            StatusText.Text = t(
++                $"{done.Count} item(s) verwijderd ({AutoDeleteService.FormatBytes(done.Bytes)}).",
++                $"{done.Count} item(s) deleted ({AutoDeleteService.FormatBytes(done.Bytes)}).");
++        }
++        catch (Exception ex)
++        {
++            StatusText.Text = "";
++            MessageBox.Show(this,
++                t($"Auto delete mislukt:\n{ex.Message}", $"Auto delete failed:\n{ex.Message}"),
++                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
++        }
++        finally
++        {
++            RunNowButton.IsEnabled = true;
++        }
++    }
++
++    private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
++}
+diff --git a/DropUninstaller/DropUninstaller.csproj b/DropUninstaller/DropUninstaller.csproj
+index 25b1588..2f93a5c 100644
+--- a/DropUninstaller/DropUninstaller.csproj
++++ b/DropUninstaller/DropUninstaller.csproj
+@@ -21,7 +21,7 @@
+     <!-- Kept in lockstep with installer/DropUninstaller.iss's MyAppVersion
+          on every release — read at runtime by UpdateChecker to compare
+          against the latest GitHub release tag. -->
+-    <Version>1.45.6</Version>
++    <Version>1.46.0</Version>
+   </PropertyGroup>
+ 
+   <ItemGroup>
+diff --git a/DropUninstaller/MainWindow.xaml.cs b/DropUninstaller/MainWindow.xaml.cs
+index 8c108ba..bbc95f5 100644
+--- a/DropUninstaller/MainWindow.xaml.cs
++++ b/DropUninstaller/MainWindow.xaml.cs
+@@ -46,6 +46,8 @@ public partial class MainWindow : Window
+ 
+         MarqueeSelection.Attach(RecycleBinDetailsHost, RecycleBinListView);
+         MarqueeSelection.Attach(RecycleBinIconsHost, RecycleBinIconsView);
++        AttachRecycleBinDrag(RecycleBinListView);
++        AttachRecycleBinDrag(RecycleBinIconsView);
+ 
+         // Ticks every second and only actually refreshes once that many
+         // seconds have passed — lets the configured interval (Settings,
+@@ -139,6 +141,10 @@ public partial class MainWindow : Window
+             // Same reasoning as the context-menu sync above: only a normal
+             // launch (no drop-to-delete argument) should ever show this.
+             CheckForUpdatesOnStartup();
++
++            StartAutoDelete();
++            CleanLegacyHistory();
++            _ = Task.Run(RecycleBinDrag.CleanStale);
+         }
+ 
+         ApplyRecycleBinViewMode();
+@@ -285,6 +291,76 @@ public partial class MainWindow : Window
+     private readonly DispatcherTimer _autoRefreshTimer;
+     private int _autoRefreshElapsedSeconds;
+ 
++    // Auto delete (Settings > Auto delete): checked once shortly after a
++    // normal launch and then every 10 minutes while the window is open.
++    // Never started for the quick drop-onto-icon actions, which close
++    // themselves right away.
++    private DispatcherTimer? _autoDeleteTimer;
++    private bool _autoDeleteRunning;
++
++    private void StartAutoDelete()
++    {
++        _autoDeleteTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(10) };
++        _autoDeleteTimer.Tick += (_, _) => RunAutoDelete();
++        _autoDeleteTimer.Start();
++
++        Loaded += (_, _) => RunAutoDelete();
++    }
++
++    /// Older versions recorded a program in "Verwijderd" the moment its
++    /// uninstaller was launched, even when the user then cancelled it. Once,
++    /// remove those entries: program entries from that era whose name is
++    /// still installed. (A program that was really uninstalled and later
++    /// reinstalled under the same name gets dropped from the history too.)
++    private async void CleanLegacyHistory()
++    {
++        if (_settings.LegacyHistoryCleaned)
++            return;
++
++        try
++        {
++            var removed = await Task.Run(() =>
++            {
++                var names = new RegistryUninstallScanner().ScanAll().Select(a => a.DisplayName).ToList();
++                names.AddRange(new AppxPackageScanner().ScanAll().Select(a => a.DisplayName));
++                return DeletionHistory.RemoveLegacyStillInstalled(names);
++            });
++
++            _settings.LegacyHistoryCleaned = true;
++            _settings.Save();
++
++            if (removed > 0 && DeletedAppsTab is not null && ReferenceEquals(MainTabControl.SelectedItem, DeletedAppsTab))
++                RefreshDeletedAppsList();
++        }
++        catch
++        {
++            // Not critical — tries again on the next launch.
++        }
++    }
++
++    private async void RunAutoDelete()
++    {
++        if (_autoDeleteRunning || !AutoDeleteService.IsActive(_settings))
++            return;
++
++        _autoDeleteRunning = true;
++        try
++        {
++            var done = await StaTask.Run(() => AutoDeleteService.Run(_settings));
++
++            if (done.Count > 0 && RecycleBinTab is not null && ReferenceEquals(MainTabControl.SelectedItem, RecycleBinTab))
++                RefreshRecycleBinList();
++        }
++        catch
++        {
++            // Background cleanup — never interrupt the user with an error.
++        }
++        finally
++        {
++            _autoDeleteRunning = false;
++        }
++    }
++
+     private void AutoRefreshTimer_Tick(object? sender, EventArgs e)
+     {
+         var interval = _settings.AutoRefreshIntervalSeconds;
+@@ -569,7 +645,151 @@ public partial class MainWindow : Window
+         if (items.Count == 0)
+             return;
+ 
+-        RecycleBinActions.Restore(items.Select(i => i.Path));
++        var failed = RecycleBinActions.Restore(items.Select(i => i.Path));
++        RefreshRecycleBinList();
++
++        if (failed.Count > 0)
++        {
++            var failedSet = new HashSet<string>(failed, StringComparer.OrdinalIgnoreCase);
++            var names = string.Join("\n", items.Where(i => failedSet.Contains(i.Path)).Select(i => i.Name));
++            MessageBox.Show(this,
++                AppLocalization.T($"Kon {failed.Count} item(s) niet terugzetten:\n{names}\n\nMogelijk bestaat de oorspronkelijke map of schijf niet meer, of het bestand is in gebruik.",
++                    $"Could not restore {failed.Count} item(s):\n{names}\n\nThe original folder or drive may no longer exist, or the file is in use."),
++                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Warning);
++        }
++    }
++
++    // ---- Dragging items out of the Recycle Bin list (to Explorer/desktop) ----
++
++    private System.Windows.Point _binDragStart;
++    private bool _binDragPending;
++    private ListBoxItem? _binDragSwallowedItem;
++    private bool _draggingFromBin;
++
++    private void AttachRecycleBinDrag(ListBox list)
++    {
++        list.PreviewMouseLeftButtonDown += (_, e) => RecycleBinDrag_MouseDown(list, e);
++        list.PreviewMouseMove += (_, e) => RecycleBinDrag_MouseMove(list, e);
++        list.PreviewMouseLeftButtonUp += (_, _) => RecycleBinDrag_MouseUp(list);
++    }
++
++    private void RecycleBinDrag_MouseDown(ListBox list, MouseButtonEventArgs e)
++    {
++        _binDragPending = false;
++        _binDragSwallowedItem = null;
++
++        if (Keyboard.Modifiers != ModifierKeys.None || e.OriginalSource is not DependencyObject source)
++            return;
++
++        if (ItemsControl.ContainerFromElement(list, source) is not ListBoxItem item)
++            return;
++
++        _binDragStart = e.GetPosition(list);
++        _binDragPending = true;
++
++        // Pressing on an already-selected item of a multi-selection would
++        // normally collapse the selection to that one item right away, which
++        // makes dragging several items impossible. Hold that back; if the
++        // press turns out to be a plain click, MouseUp applies it.
++        if (item.IsSelected && list.SelectedItems.Count > 1)
++        {
++            _binDragSwallowedItem = item;
++            e.Handled = true;
++            list.Focus();
++        }
++    }
++
++    private void RecycleBinDrag_MouseMove(ListBox list, System.Windows.Input.MouseEventArgs e)
++    {
++        if (!_binDragPending || e.LeftButton != MouseButtonState.Pressed)
++            return;
++
++        var pos = e.GetPosition(list);
++        if (Math.Abs(pos.X - _binDragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
++            Math.Abs(pos.Y - _binDragStart.Y) < SystemParameters.MinimumVerticalDragDistance)
++            return;
++
++        _binDragPending = false;
++        _binDragSwallowedItem = null;
++        StartRecycleBinDrag(list);
++    }
++
++    private void RecycleBinDrag_MouseUp(ListBox list)
++    {
++        var swallowed = _binDragSwallowedItem;
++        _binDragPending = false;
++        _binDragSwallowedItem = null;
++
++        if (swallowed is null)
++            return;
++
++        var data = list.ItemContainerGenerator.ItemFromContainer(swallowed);
++        list.SelectedItems.Clear();
++        list.SelectedItems.Add(data);
++    }
++
++    private async void StartRecycleBinDrag(ListBox list)
++    {
++        var items = list.SelectedItems.Cast<RecycleBinItem>().ToList();
++        if (items.Count == 0)
++            return;
++
++        StagedDrag staged;
++        try
++        {
++            staged = RecycleBinDrag.Stage(items);
++        }
++        catch (Exception ex)
++        {
++            MessageBox.Show(this, AppLocalization.T($"Kon het slepen niet voorbereiden:\n{ex.Message}", $"Could not prepare the drag:\n{ex.Message}"),
++                "Drop Uninstaller", MessageBoxButton.OK, MessageBoxImage.Error);
++            return;
++        }
++
++        if (staged.Items.Count == 0)
++        {
++            RecycleBinDrag.Cleanup(staged);
++            return;
++        }
++
++        DragDropEffects effect;
++        _draggingFromBin = true;
++        try
++        {
++            var data = new DataObject(DataFormats.FileDrop, staged.Items.Select(i => i.TempPath).ToArray());
++            // Move only: taking an item out of the bin means it leaves the bin.
++            effect = DragDrop.DoDragDrop(list, data, DragDropEffects.Move);
++        }
++        finally
++        {
++            _draggingFromBin = false;
++        }
++
++        // Explorer reports a plain Move, but for moves on the same drive it
++        // does the work itself and reports None — then the only sign is that
++        // the staged item is gone from the temp folder.
++        var moved = staged.Items
++            .Where(i => effect == DragDropEffects.Move || !RecycleBinDrag.Exists(i.TempPath))
++            .Select(i => i.BinPath)
++            .ToList();
++
++        if (moved.Count > 0)
++        {
++            // Give Explorer a moment to finish copying before the bin's own
++            // copy goes. Closing the app inside this window just leaves the
++            // item in the bin — the safe side.
++            await Task.Delay(3000);
++            try
++            {
++                await StaTask.Run(() => { new RecycleBinService().DeletePermanently(moved); return 0; });
++            }
++            catch
++            {
++                // Still in the bin; the next refresh shows it.
++            }
++        }
++
++        RecycleBinDrag.Cleanup(staged);
+         RefreshRecycleBinList();
+     }
+ 
+@@ -1175,13 +1395,15 @@ public partial class MainWindow : Window
+ 
+     private void DropZone_DragOver(object sender, DragEventArgs e)
+     {
+-        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
++        // Items being dragged OUT of the Recycle Bin list must never be
++        // accepted back by this window as a "delete these files" drop.
++        e.Effects = !_draggingFromBin && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+         e.Handled = true;
+     }
+ 
+     private void DropZone_Drop(object sender, DragEventArgs e)
+     {
+-        if (!e.Data.GetDataPresent(DataFormats.FileDrop))
++        if (_draggingFromBin || !e.Data.GetDataPresent(DataFormats.FileDrop))
+             return;
+ 
+         var paths = (string[])e.Data.GetData(DataFormats.FileDrop);
+@@ -1546,8 +1768,14 @@ public partial class MainWindow : Window
+         try
+         {
+             new UninstallLauncher().Launch(uninstallString);
++
++            // Launching isn't uninstalling: the user can still cancel inside
++            // the program's own uninstaller. Recorded as pending with the
++            // registry key, and only shown in "Verwijderd" once that key is
++            // really gone (see DeletionHistory.LoadPruned).
+             DeletionHistory.Record(selected.App.DisplayName, DeletionKind.Program, _settings,
+-                selected.App.InstallLocation ?? selected.Shortcut?.TargetPath ?? "");
++                selected.App.InstallLocation ?? selected.Shortcut?.TargetPath ?? "",
++                selected.App.RegistryKeyPath);
+         }
+         catch (Exception ex)
+         {
+diff --git a/DropUninstaller/Services/AppSettings.cs b/DropUninstaller/Services/AppSettings.cs
+index 9daac0c..003fb1c 100644
+--- a/DropUninstaller/Services/AppSettings.cs
++++ b/DropUninstaller/Services/AppSettings.cs
+@@ -50,6 +50,25 @@ public sealed class AppSettings
+     /// default to match the app's existing plain-name look.
+     public bool ShowFileExtensions { get; set; }
+ 
++    /// Auto delete (see AutoDeleteService): permanently remove items from
++    /// the Recycle Bin once they're older than AutoDeleteAgeValue
++    /// AutoDeleteAgeUnit ("hours", "days", "weeks" or "months"). Off by
++    /// default — this deletes for good.
++    public bool AutoDeleteByAge { get; set; }
++    public int AutoDeleteAgeValue { get; set; } = 30;
++    public string AutoDeleteAgeUnit { get; set; } = "days";
++
++    /// Auto delete: when the Recycle Bin grows past AutoDeleteMaxSizeValue
++    /// AutoDeleteMaxSizeUnit ("MB" or "GB"), permanently remove the oldest
++    /// items until it fits again.
++    public bool AutoDeleteBySize { get; set; }
++    public int AutoDeleteMaxSizeValue { get; set; } = 5;
++    public string AutoDeleteMaxSizeUnit { get; set; } = "GB";
++
++    /// Set once the one-time cleanup of "Verwijderd" entries for programs
++    /// that were never actually uninstalled (cancelled uninstallers) has run.
++    public bool LegacyHistoryCleaned { get; set; }
++
+     public static AppSettings Load()
+     {
+         try
+diff --git a/DropUninstaller/Services/AutoDeleteService.cs b/DropUninstaller/Services/AutoDeleteService.cs
+new file mode 100644
+index 0000000..bfd670f
+--- /dev/null
++++ b/DropUninstaller/Services/AutoDeleteService.cs
+@@ -0,0 +1,286 @@
++using System.Globalization;
++using System.IO;
++
++namespace DropUninstaller.Services;
++
++public enum AutoDeleteReason { Age, Size }
++
++public sealed class AutoDeleteCandidate
++{
++    public string Name { get; set; } = "";
++    public string Path { get; set; } = "";
++    public DateTime? DeletedAtLocal { get; set; }
++    public long SizeBytes { get; set; }
++    public AutoDeleteReason Reason { get; set; }
++}
++
++public sealed class AutoDeleteResult
++{
++    public int Count { get; set; }
++    public long Bytes { get; set; }
++}
++
++/// Permanently removes items from the Recycle Bin based on the user's
++/// auto-delete rules (AppSettings.AutoDelete*): items older than a set
++/// time, and/or — when the bin grows past a maximum size — the oldest items
++/// until it fits again. Plan() reads the bin through Shell.Application COM,
++/// so it must run on an STA thread (use StaTask.Run); Execute() reuses
++/// RecycleBinService.DeletePermanently.
++public static class AutoDeleteService
++{
++    private static readonly object RunLock = new();
++    private static bool _running;
++
++    public static bool IsActive(AppSettings s) => s.AutoDeleteByAge || s.AutoDeleteBySize;
++
++    public static TimeSpan MaxAge(AppSettings s)
++    {
++        var value = Math.Max(1, s.AutoDeleteAgeValue);
++        return s.AutoDeleteAgeUnit switch
++        {
++            "hours" => TimeSpan.FromHours(value),
++            "weeks" => TimeSpan.FromDays(value * 7.0),
++            "months" => TimeSpan.FromDays(value * 30.0),
++            _ => TimeSpan.FromDays(value)
++        };
++    }
++
++    public static long MaxBytes(AppSettings s)
++    {
++        var value = Math.Max(1, s.AutoDeleteMaxSizeValue);
++        var unit = s.AutoDeleteMaxSizeUnit == "MB" ? 1024L * 1024 : 1024L * 1024 * 1024;
++        return value * unit;
++    }
++
++    /// Works out which items the current rules would delete, without
++    /// deleting anything.
++    public static List<AutoDeleteCandidate> Plan(AppSettings s)
++    {
++        var result = new List<AutoDeleteCandidate>();
++        if (!IsActive(s))
++            return result;
++
++        var items = ReadBin();
++        var remaining = new List<BinEntry>();
++
++        if (s.AutoDeleteByAge)
++        {
++            var cutoff = DateTime.Now - MaxAge(s);
++            foreach (var item in items)
++            {
++                // An item whose deletion date couldn't be read is never
++                // removed by age — better to keep it than to guess.
++                if (item.DeletedAt is { } at && at < cutoff)
++                    result.Add(ToCandidate(item, AutoDeleteReason.Age));
++                else
++                    remaining.Add(item);
++            }
++        }
++        else
++        {
++            remaining.AddRange(items);
++        }
++
++        if (s.AutoDeleteBySize)
++        {
++            var max = MaxBytes(s);
++            var total = remaining.Sum(i => i.SizeBytes);
++
++            if (total > max)
++            {
++                // Oldest first; items with an unknown date count as newest
++                // so they're the last ones to go.
++                foreach (var item in remaining.OrderBy(i => i.DeletedAt ?? DateTime.MaxValue))
++                {
++                    if (total <= max)
++                        break;
++
++                    result.Add(ToCandidate(item, AutoDeleteReason.Size));
++                    total -= item.SizeBytes;
++                }
++            }
++        }
++
++        return result;
++    }
++
++    public static AutoDeleteResult Execute(IReadOnlyList<AutoDeleteCandidate> candidates)
++    {
++        var done = new AutoDeleteResult();
++        var service = new RecycleBinService();
++
++        // Chunked so one locked or failing item only costs its own chunk.
++        foreach (var chunk in candidates.Chunk(25))
++        {
++            try
++            {
++                service.DeletePermanently(chunk.Select(c => c.Path));
++                done.Count += chunk.Length;
++                done.Bytes += chunk.Sum(c => c.SizeBytes);
++            }
++            catch
++            {
++                // Best-effort — try the remaining chunks.
++            }
++        }
++
++        return done;
++    }
++
++    /// Plan + Execute in one go, skipped if another run is still going.
++    /// Call from an STA thread.
++    public static AutoDeleteResult Run(AppSettings s)
++    {
++        lock (RunLock)
++        {
++            if (_running)
++                return new AutoDeleteResult();
++            _running = true;
++        }
++
++        try
++        {
++            return Execute(Plan(s));
++        }
++        finally
++        {
++            lock (RunLock)
++                _running = false;
++        }
++    }
++
++    public static string FormatBytes(long bytes)
++    {
++        string[] units = { "B", "KB", "MB", "GB", "TB" };
++        double value = bytes;
++        var unit = 0;
++        while (value >= 1024 && unit < units.Length - 1)
++        {
++            value /= 1024;
++            unit++;
++        }
++
++        return unit == 0
++            ? $"{bytes} B"
++            : $"{value.ToString("0.#", CultureInfo.CurrentCulture)} {units[unit]}";
++    }
++
++    private sealed class BinEntry
++    {
++        public string Name = "";
++        public string Path = "";
++        public DateTime? DeletedAt;
++        public long SizeBytes;
++    }
++
++    private static AutoDeleteCandidate ToCandidate(BinEntry e, AutoDeleteReason reason) => new()
++    {
++        Name = e.Name,
++        Path = e.Path,
++        DeletedAtLocal = e.DeletedAt,
++        SizeBytes = e.SizeBytes,
++        Reason = reason
++    };
++
++    private static List<BinEntry> ReadBin()
++    {
++        var entries = new List<BinEntry>();
++
++        var shellType = Type.GetTypeFromProgID("Shell.Application");
++        if (shellType is null)
++            return entries;
++
++        dynamic shell = Activator.CreateInstance(shellType)!;
++        dynamic bin = shell.Namespace(10); // CSIDL_BITBUCKET
++        if (bin is null)
++            return entries;
++
++        dynamic folderItems = bin.Items();
++        int count = folderItems.Count;
++
++        for (var i = 0; i < count; i++)
++        {
++            try
++            {
++                dynamic item = folderItems.Item(i);
++                var path = (string)item.Path;
++                entries.Add(new BinEntry
++                {
++                    Name = (string)bin.GetDetailsOf(item, 0),
++                    Path = path,
++                    DeletedAt = (DateTime?)ReadDeletedAt(bin, item),
++                    SizeBytes = (long)ReadSize(item, path)
++                });
++            }
++            catch
++            {
++                // Skip items the Shell can't describe.
++            }
++        }
++
++        return entries;
++    }
++
++    /// The "Date deleted" detail column is shown in local time, formatted
++    /// for the user's locale (with invisible LTR/RTL marks around it), so
++    /// parse that first; the DateDeleted property is the fallback.
++    private static DateTime? ReadDeletedAt(dynamic bin, dynamic item)
++    {
++        try
++        {
++            var text = ((string)bin.GetDetailsOf(item, 2))
++                .Replace("‎", "").Replace("‏", "").Trim();
++            if (DateTime.TryParse(text, CultureInfo.CurrentCulture, DateTimeStyles.None, out var parsed))
++                return parsed;
++        }
++        catch
++        {
++        }
++
++        try
++        {
++            object? value = item.ExtendedProperty("System.Recycle.DateDeleted");
++            if (value is DateTime dt)
++                return dt.Kind == DateTimeKind.Utc ? dt.ToLocalTime() : dt;
++        }
++        catch
++        {
++        }
++
++        return null;
++    }
++
++    /// Real size from the $Recycle.Bin path (the Shell's own size column is
++    /// a formatted string and unreliable for folders).
++    private static long ReadSize(dynamic item, string path)
++    {
++        try
++        {
++            if (File.Exists(path))
++                return new FileInfo(path).Length;
++
++            if (Directory.Exists(path))
++            {
++                long total = 0;
++                var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
++                foreach (var file in Directory.EnumerateFiles(path, "*", options))
++                {
++                    try { total += new FileInfo(file).Length; } catch { }
++                }
++                return total;
++            }
++        }
++        catch
++        {
++        }
++
++        try
++        {
++            return (long)item.Size;
++        }
++        catch
++        {
++            return 0;
++        }
++    }
++}
+diff --git a/DropUninstaller/Services/DeletionHistory.cs b/DropUninstaller/Services/DeletionHistory.cs
+index a53733b..9f6366a 100644
+--- a/DropUninstaller/Services/DeletionHistory.cs
++++ b/DropUninstaller/Services/DeletionHistory.cs
+@@ -1,5 +1,6 @@
+ using System.IO;
+ using System.Text.Json;
++using Microsoft.Win32;
+ 
+ namespace DropUninstaller.Services;
+ 
+@@ -16,6 +17,18 @@ public sealed class DeletionEntry
+     /// actions. May be empty for older entries recorded before this field
+     /// existed.
+     public string OriginalPath { get; set; } = "";
++
++    /// Registry uninstall key (full path, e.g. HKEY_LOCAL_MACHINE\...\Uninstall\{id})
++    /// of a program whose uninstaller was started but may not have finished
++    /// — empty for files, Store apps and entries from before this field
++    /// existed.
++    public string RegistryKeyPath { get; set; } = "";
++
++    /// True while the uninstaller has been launched but the program's
++    /// registry key is still there: the user may have cancelled, so the
++    /// entry stays hidden from the history until the key is actually gone
++    /// (see LoadPruned).
++    public bool Pending { get; set; }
+ }
+ 
+ /// Persisted on disk (not just in memory) because the app often closes
+@@ -23,11 +36,20 @@ public sealed class DeletionEntry
+ /// otherwise wipe an in-memory history immediately.
+ public static class DeletionHistory
+ {
++    /// A launched uninstaller that never removed its registry key within
++    /// this long is treated as cancelled and forgotten.
++    private static readonly TimeSpan PendingExpiry = TimeSpan.FromHours(24);
++
+     private static readonly string HistoryPath = Path.Combine(
+         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+         "DropUninstaller", "deletion-history.json");
+ 
+-    public static void Record(string name, DeletionKind kind, AppSettings settings, string originalPath = "")
++    /// For a program removed through its own uninstaller, pass its
++    /// registryKeyPath: launching the uninstaller doesn't mean the program
++    /// is gone (the user can still hit Cancel in it), so the entry is stored
++    /// as pending and only shows up in the history once that key has really
++    /// disappeared.
++    public static void Record(string name, DeletionKind kind, AppSettings settings, string originalPath = "", string registryKeyPath = "")
+     {
+         // A retention of 0 ("Nooit"/"Never") means don't keep history at all
+         // for this kind — distinct from a negative retention ("Oneindig"/
+@@ -41,30 +63,114 @@ public static class DeletionHistory
+             return;
+ 
+         var entries = Load();
+-        entries.Add(new DeletionEntry { Name = name, Kind = kind, DeletedAtUtc = DateTime.UtcNow, OriginalPath = originalPath });
++        entries.Add(new DeletionEntry
++        {
++            Name = name,
++            Kind = kind,
++            DeletedAtUtc = DateTime.UtcNow,
++            OriginalPath = originalPath,
++            RegistryKeyPath = registryKeyPath,
++            Pending = !string.IsNullOrEmpty(registryKeyPath)
++        });
+         Save(entries);
+     }
+ 
+     /// Loads the history, dropping (and persisting the removal of) entries
+-    /// older than the configured retention period for their kind.
++    /// older than the configured retention period for their kind. Pending
++    /// uninstalls are settled first: confirmed once their registry key is
++    /// gone, forgotten when it's still there after PendingExpiry (cancelled).
++    /// Pending entries that are still undecided aren't returned.
+     public static List<DeletionEntry> LoadPruned(AppSettings settings)
+     {
+         var entries = Load();
+         var now = DateTime.UtcNow;
++        var changed = false;
+ 
+-        var kept = entries.Where(e =>
++        var kept = new List<DeletionEntry>();
++        foreach (var entry in entries)
+         {
+-            var retentionDays = e.Kind == DeletionKind.File
++            if (entry.Pending)
++            {
++                if (!RegistryKeyExists(entry.RegistryKeyPath))
++                {
++                    entry.Pending = false;
++                    changed = true;
++                }
++                else if (now - entry.DeletedAtUtc > PendingExpiry)
++                {
++                    changed = true;
++                    continue;
++                }
++            }
++
++            var retentionDays = entry.Kind == DeletionKind.File
+                 ? settings.FileHistoryRetentionDays
+                 : settings.ProgramHistoryRetentionDays;
+             // Negative retention means "never" — keep the entry forever.
+-            return retentionDays < 0 || (now - e.DeletedAtUtc).TotalDays <= retentionDays;
+-        }).ToList();
++            if (retentionDays >= 0 && (now - entry.DeletedAtUtc).TotalDays > retentionDays)
++            {
++                changed = true;
++                continue;
++            }
++
++            kept.Add(entry);
++        }
+ 
+-        if (kept.Count != entries.Count)
++        if (changed)
+             Save(kept);
+ 
+-        return kept;
++        return kept.Where(e => !e.Pending).ToList();
++    }
++
++    /// One-time cleanup of history written before cancelled uninstalls were
++    /// told apart from finished ones: removes program entries (those with no
++    /// registry key stored) whose name is still among the currently
++    /// installed programs. Returns how many were removed.
++    public static int RemoveLegacyStillInstalled(IEnumerable<string> installedNames)
++    {
++        var names = new HashSet<string>(installedNames, StringComparer.OrdinalIgnoreCase);
++        var entries = Load();
++
++        var kept = entries.Where(e => !(e.Kind == DeletionKind.Program
++                                        && !e.Pending
++                                        && string.IsNullOrEmpty(e.RegistryKeyPath)
++                                        && names.Contains(e.Name))).ToList();
++
++        var removed = entries.Count - kept.Count;
++        if (removed > 0)
++            Save(kept);
++
++        return removed;
++    }
++
++    private static bool RegistryKeyExists(string fullPath)
++    {
++        var separator = fullPath.IndexOf('\\');
++        if (separator <= 0)
++            return false;
++
++        var root = fullPath[..separator].ToUpperInvariant() switch
++        {
++            "HKEY_LOCAL_MACHINE" => Registry.LocalMachine,
++            "HKEY_CURRENT_USER" => Registry.CurrentUser,
++            _ => null
++        };
++
++        // Unknown hive or unreadable key: assume the program is still there,
++        // so the entry stays pending (and expires) instead of being
++        // confirmed on a guess.
++        if (root is null)
++            return true;
++
++        try
++        {
++            using var key = root.OpenSubKey(fullPath[(separator + 1)..]);
++            return key is not null;
++        }
++        catch
++        {
++            return true;
++        }
+     }
+ 
+     private static List<DeletionEntry> Load()
+diff --git a/DropUninstaller/Services/RecycleBinActions.cs b/DropUninstaller/Services/RecycleBinActions.cs
+index 9f57d21..f25502b 100644
+--- a/DropUninstaller/Services/RecycleBinActions.cs
++++ b/DropUninstaller/Services/RecycleBinActions.cs
+@@ -1,17 +1,108 @@
++using System.IO;
++
+ namespace DropUninstaller.Services;
+ 
+-/// Restores specific Recycle Bin items via Shell.Application COM automation,
+-/// matched by RecycleBinItem.Path. There's no documented API for restoring a
+-/// specific recycled item — it goes through the item's own shell verb,
+-/// matched by name fragment since the exact label is locale-specific (same
+-/// trick as the installer's taskbar-pin verb matching). Permanent delete
+-/// uses RecycleBinService.DeletePermanently instead — a proper Win32 API
+-/// call, since matching a "delete" verb this way turned out not to reliably
+-/// remove anything.
++/// Restores specific Recycle Bin items, matched by RecycleBinItem.Path.
++///
++/// The old implementation clicked the item's Shell "Restore" verb by
++/// matching its label ("restore"/"terugzetten") — that only works on
++/// English and Dutch Windows and silently did nothing anywhere else (and
++/// whenever the Shell didn't expose the verb). Restore now moves the item
++/// back itself using the original path Windows stores in the matching "$I"
++/// record (see RecycleBinMetadata), which is the same on every language, and
++/// only falls back to the verb when that record can't be read. Permanent
++/// delete uses RecycleBinService.DeletePermanently instead.
+ public static class RecycleBinActions
+ {
+-    public static void Restore(IEnumerable<string> paths) =>
+-        InvokeVerb(paths, "restore", "terugzetten");
++    // Labels of the Shell's "Restore" verb in the common Windows languages,
++    // matched as fragments (case-insensitive) for the fallback path.
++    private static readonly string[] RestoreVerbFragments =
++    {
++        "restore", "terugzetten", "herstel", "wiederherstellen", "restaur", "ripristin",
++        "återställ", "przywr", "восстанов", "还原", "復元", "복원"
++    };
++
++    /// Returns the paths that could NOT be restored (empty = all done).
++    public static List<string> Restore(IEnumerable<string> paths)
++    {
++        var failed = new List<string>();
++        var needVerb = new List<string>();
++
++        foreach (var path in paths)
++        {
++            try
++            {
++                if (TryRestoreDirectly(path))
++                    continue;
++            }
++            catch
++            {
++                // Fall through to the Shell verb.
++            }
++
++            needVerb.Add(path);
++        }
++
++        if (needVerb.Count > 0)
++        {
++            try
++            {
++                InvokeVerb(needVerb, RestoreVerbFragments);
++            }
++            catch
++            {
++                // Judged below by whether the items are really gone.
++            }
++
++            failed.AddRange(needVerb.Where(Exists));
++        }
++
++        return failed;
++    }
++
++    private static bool TryRestoreDirectly(string rPath)
++    {
++        var original = RecycleBinMetadata.TryReadOriginalPath(rPath);
++        if (original is null || !Exists(rPath))
++            return false;
++
++        var folder = Path.GetDirectoryName(original);
++        if (string.IsNullOrEmpty(folder))
++            return false;
++
++        // The original folder may itself have been deleted since.
++        Directory.CreateDirectory(folder);
++
++        // Never overwrite something that has taken the old name in the meantime.
++        var target = GetUniquePath(original);
++
++        if (Directory.Exists(rPath))
++            Directory.Move(rPath, target);
++        else
++            File.Move(rPath, target);
++
++        RecycleBinMetadata.TryDeleteRecord(rPath);
++        return true;
++    }
++
++    private static string GetUniquePath(string path)
++    {
++        if (!Exists(path))
++            return path;
++
++        var dir = Path.GetDirectoryName(path)!;
++        var stem = Path.GetFileNameWithoutExtension(path);
++        var ext = Path.GetExtension(path);
++
++        for (var i = 2; ; i++)
++        {
++            var candidate = Path.Combine(dir, $"{stem} ({i}){ext}");
++            if (!Exists(candidate))
++                return candidate;
++        }
++    }
++
++    private static bool Exists(string path) => File.Exists(path) || Directory.Exists(path);
+ 
+     private static void InvokeVerb(IEnumerable<string> paths, params string[] verbNameFragments)
+     {
+@@ -31,7 +122,7 @@ public static class RecycleBinActions
+ 
+         // Collect the matching COM item references in a first pass — acting
+         // immediately while enumerating would shift later indices as each
+-        // restore/delete removes an entry from the live collection.
++        // restore removes an entry from the live collection.
+         var targets = new List<dynamic>();
+         for (var i = 0; i < count; i++)
+         {
+diff --git a/DropUninstaller/Services/RecycleBinDrag.cs b/DropUninstaller/Services/RecycleBinDrag.cs
+new file mode 100644
+index 0000000..f7899af
+--- /dev/null
++++ b/DropUninstaller/Services/RecycleBinDrag.cs
+@@ -0,0 +1,151 @@
++using System.IO;
++using System.Runtime.InteropServices;
++
++namespace DropUninstaller.Services;
++
++public sealed record StagedDragItem(string BinPath, string TempPath);
++
++public sealed class StagedDrag
++{
++    public string Root { get; init; } = "";
++    public List<StagedDragItem> Items { get; } = new();
++}
++
++/// Makes Recycle Bin items draggable out of the app into Explorer, the
++/// desktop or any folder. The bin's own files carry scrambled "$R..." names,
++/// so dragging them directly would drop files with the wrong names. Instead
++/// each item is staged under its real name in a temp folder (a hard link
++/// when the temp folder is on the same drive — instant, no extra space —
++/// otherwise a copy) and that is what gets dragged.
++public static class RecycleBinDrag
++{
++    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
++    private static extern bool CreateHardLinkW(string newFileName, string existingFileName, IntPtr securityAttributes);
++
++    private static string DragRoot => Path.Combine(Path.GetTempPath(), "DropUninstaller", "drag");
++
++    public static StagedDrag Stage(IEnumerable<RecycleBinItem> items)
++    {
++        var root = Path.Combine(DragRoot, Guid.NewGuid().ToString("N"));
++        Directory.CreateDirectory(root);
++
++        var staged = new StagedDrag { Root = root };
++
++        foreach (var item in items)
++        {
++            try
++            {
++                var name = ResolveName(item);
++                var temp = UniquePath(Path.Combine(root, name));
++
++                if (Directory.Exists(item.Path))
++                {
++                    CopyDirectory(item.Path, temp);
++                }
++                else if (File.Exists(item.Path))
++                {
++                    if (!CreateHardLinkW(temp, item.Path, IntPtr.Zero))
++                        File.Copy(item.Path, temp);
++                }
++                else
++                {
++                    continue;
++                }
++
++                staged.Items.Add(new StagedDragItem(item.Path, temp));
++            }
++            catch
++            {
++                // Skip an item that can't be staged; the rest still drag.
++            }
++        }
++
++        return staged;
++    }
++
++    public static bool Exists(string path) => File.Exists(path) || Directory.Exists(path);
++
++    public static void Cleanup(StagedDrag staged) => TryDelete(staged.Root);
++
++    /// Removes staging folders left behind by an earlier run that was closed
++    /// mid-drag.
++    public static void CleanStale()
++    {
++        try
++        {
++            if (!Directory.Exists(DragRoot))
++                return;
++
++            foreach (var dir in Directory.GetDirectories(DragRoot))
++            {
++                if (DateTime.UtcNow - Directory.GetCreationTimeUtc(dir) > TimeSpan.FromHours(1))
++                    TryDelete(dir);
++            }
++        }
++        catch
++        {
++        }
++    }
++
++    private static string ResolveName(RecycleBinItem item)
++    {
++        var original = RecycleBinMetadata.TryReadOriginalPath(item.Path);
++        var name = original is null ? "" : Path.GetFileName(original.TrimEnd('\\'));
++
++        if (string.IsNullOrWhiteSpace(name))
++        {
++            // The Shell's display name can lack the extension (when Explorer
++            // hides known extensions) — the "$R" item itself keeps it.
++            name = item.Name;
++            var ext = Path.GetExtension(item.Path);
++            if (!string.IsNullOrEmpty(ext) && !name.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
++                name += ext;
++        }
++
++        foreach (var c in Path.GetInvalidFileNameChars())
++            name = name.Replace(c, '_');
++
++        return string.IsNullOrWhiteSpace(name) ? "item" : name;
++    }
++
++    private static string UniquePath(string path)
++    {
++        if (!Exists(path))
++            return path;
++
++        var dir = Path.GetDirectoryName(path)!;
++        var stem = Path.GetFileNameWithoutExtension(path);
++        var ext = Path.GetExtension(path);
++
++        for (var i = 2; ; i++)
++        {
++            var candidate = Path.Combine(dir, $"{stem} ({i}){ext}");
++            if (!Exists(candidate))
++                return candidate;
++        }
++    }
++
++    private static void CopyDirectory(string source, string target)
++    {
++        Directory.CreateDirectory(target);
++
++        foreach (var file in Directory.GetFiles(source))
++            File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
++
++        foreach (var dir in Directory.GetDirectories(source))
++            CopyDirectory(dir, Path.Combine(target, Path.GetFileName(dir)));
++    }
++
++    private static void TryDelete(string dir)
++    {
++        try
++        {
++            if (Directory.Exists(dir))
++                Directory.Delete(dir, true);
++        }
++        catch
++        {
++            // A locked file just stays in temp until the next stale sweep.
++        }
++    }
++}
+diff --git a/DropUninstaller/Services/RecycleBinMetadata.cs b/DropUninstaller/Services/RecycleBinMetadata.cs
+new file mode 100644
+index 0000000..125c780
+--- /dev/null
++++ b/DropUninstaller/Services/RecycleBinMetadata.cs
+@@ -0,0 +1,82 @@
++using System.IO;
++using System.Text;
++
++namespace DropUninstaller.Services;
++
++/// Reads the bookkeeping Windows keeps next to every Recycle Bin item. A
++/// deleted "C:\x\foo.txt" lives in C:\$Recycle.Bin\&lt;SID&gt; as two entries:
++/// "$R&lt;id&gt;.txt" (the file itself, under a scrambled name) and
++/// "$I&lt;id&gt;.txt" (a small record holding the original full path). That
++/// pairing is the same on every Windows language, unlike the Shell's verb
++/// names.
++public static class RecycleBinMetadata
++{
++    /// The original full path of a "$R..." item, or null when its "$I..."
++    /// record is missing or unreadable.
++    public static string? TryReadOriginalPath(string rPath)
++    {
++        try
++        {
++            var dir = Path.GetDirectoryName(rPath);
++            var name = Path.GetFileName(rPath.TrimEnd('\\'));
++            if (dir is null || !name.StartsWith("$R", StringComparison.OrdinalIgnoreCase))
++                return null;
++
++            var iPath = Path.Combine(dir, "$I" + name[2..]);
++            if (!File.Exists(iPath))
++                return null;
++
++            using var stream = new FileStream(iPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
++            using var reader = new BinaryReader(stream);
++
++            var version = reader.ReadInt64();
++            reader.ReadInt64(); // original size
++            reader.ReadInt64(); // deletion time (FILETIME)
++
++            string path;
++            if (version == 2)
++            {
++                // Windows 10+: character count, then the path (UTF-16).
++                var length = reader.ReadInt32();
++                if (length <= 0 || length > 32768)
++                    return null;
++                path = Encoding.Unicode.GetString(reader.ReadBytes(length * 2));
++            }
++            else
++            {
++                // Vista/7: fixed 520-byte (260 char) UTF-16 buffer.
++                path = Encoding.Unicode.GetString(reader.ReadBytes(520));
++            }
++
++            var end = path.IndexOf('\0');
++            if (end >= 0)
++                path = path[..end];
++
++            return Path.IsPathRooted(path) ? path : null;
++        }
++        catch
++        {
++            return null;
++        }
++    }
++
++    /// Deletes the "$I..." record belonging to a "$R..." item.
++    public static void TryDeleteRecord(string rPath)
++    {
++        try
++        {
++            var dir = Path.GetDirectoryName(rPath);
++            var name = Path.GetFileName(rPath.TrimEnd('\\'));
++            if (dir is null || !name.StartsWith("$R", StringComparison.OrdinalIgnoreCase))
++                return;
++
++            var iPath = Path.Combine(dir, "$I" + name[2..]);
++            if (File.Exists(iPath))
++                File.Delete(iPath);
++        }
++        catch
++        {
++            // Best effort.
++        }
++    }
++}
+diff --git a/DropUninstaller/SettingsWindow.xaml b/DropUninstaller/SettingsWindow.xaml
+index 4e31ab1..ddf8337 100644
+--- a/DropUninstaller/SettingsWindow.xaml
++++ b/DropUninstaller/SettingsWindow.xaml
+@@ -286,6 +286,11 @@
+             <ComboBoxItem x:Name="ProgramRetentionNeverItem" Tag="0"/>
+         </ComboBox>
+ 
++        <TextBlock x:Name="AutoDeleteLabel" Margin="0,20,0,4"/>
++        <Button x:Name="AutoDeleteButton" HorizontalAlignment="Left" Padding="12,6" Click="AutoDeleteButton_Click"/>
++        <TextBlock x:Name="AutoDeleteHint"
++                   TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,8,0,0"/>
++
+         <Button x:Name="CloseButton" HorizontalAlignment="Right" Padding="12,6" Margin="0,20,0,0" Click="CloseButton_Click"/>
+     </StackPanel>
+     </ScrollViewer>
+diff --git a/DropUninstaller/SettingsWindow.xaml.cs b/DropUninstaller/SettingsWindow.xaml.cs
+index 532d5a3..47f1151 100644
+--- a/DropUninstaller/SettingsWindow.xaml.cs
++++ b/DropUninstaller/SettingsWindow.xaml.cs
+@@ -144,9 +144,47 @@ public partial class SettingsWindow : Window
+         AutoRefresh30Item.Content = t("Elke 30 seconden", "Every 30 seconds");
+         AutoRefresh60Item.Content = t("Elke 60 seconden", "Every 60 seconds");
+ 
++        AutoDeleteLabel.Text = t("Prullenbak automatisch opruimen", "Auto-clean the Recycle Bin");
++        AutoDeleteButton.Content = t("Auto delete instellen…", "Configure auto delete…");
++        AutoDeleteHint.Text = AutoDeleteSummary();
++
+         CloseButton.Content = t("Sluiten", "Close");
+     }
+ 
++    private string AutoDeleteSummary()
++    {
++        var t = AppLocalization.T;
++        var parts = new System.Collections.Generic.List<string>();
++
++        if (_settings.AutoDeleteByAge)
++        {
++            var unit = _settings.AutoDeleteAgeUnit switch
++            {
++                "hours" => t("uur", "hours"),
++                "weeks" => t("weken", "weeks"),
++                "months" => t("maanden", "months"),
++                _ => t("dagen", "days")
++            };
++            parts.Add(t($"ouder dan {_settings.AutoDeleteAgeValue} {unit}", $"older than {_settings.AutoDeleteAgeValue} {unit}"));
++        }
++
++        if (_settings.AutoDeleteBySize)
++        {
++            parts.Add(t($"boven {_settings.AutoDeleteMaxSizeValue} {_settings.AutoDeleteMaxSizeUnit} (oudste eerst)",
++                $"over {_settings.AutoDeleteMaxSizeValue} {_settings.AutoDeleteMaxSizeUnit} (oldest first)"));
++        }
++
++        return parts.Count == 0
++            ? t("Uit.", "Off.")
++            : t("Aan: ", "On: ") + string.Join(t(" en ", " and "), parts) + ".";
++    }
++
++    private void AutoDeleteButton_Click(object sender, RoutedEventArgs e)
++    {
++        new AutoDeleteWindow(_settings, Resources) { Owner = this }.ShowDialog();
++        AutoDeleteHint.Text = AutoDeleteSummary();
++    }
++
+     private void InstantDeleteCheckBox_Changed(object sender, RoutedEventArgs e)
+     {
+         _settings.InstantDeleteNonPrograms = InstantDeleteCheckBox.IsChecked == true;
+@@ -219,11 +257,14 @@ public partial class SettingsWindow : Window
+         // are both baked-in Fluent visual states (the focus state in
+         // particular draws the system accent blue), same as elsewhere in
+         // the app — both need a real template swap, not a color override.
+-        CloseButton.Style = dark ? (Style)FindResource("DarkButtonStyle") : null;
+-        CloseButton.Background = dark
+-            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(24, 24, 24))
+-            : System.Windows.SystemColors.ControlBrush;
+-        CloseButton.Foreground = controlFg;
++        foreach (var button in new[] { CloseButton, AutoDeleteButton })
++        {
++            button.Style = dark ? (Style)FindResource("DarkButtonStyle") : null;
++            button.Background = dark
++                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(24, 24, 24))
++                : System.Windows.SystemColors.ControlBrush;
++            button.Foreground = controlFg;
++        }
+         if (dark)
+             RootScrollViewer.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)] = FindResource("DarkScrollBarStyle");
+         else
+diff --git a/README.md b/README.md
+index 41bee9f..95e9af1 100644
+--- a/README.md
++++ b/README.md
+@@ -10,6 +10,7 @@ Drop Uninstaller is a Windows app that uninstalls a program by simply dragging i
+ - Drag-and-drop uninstall: just drop a shortcut or .exe onto the window
+ - Right-click context menu entry "Uninstall with Drop Uninstaller" on .exe/.lnk files
+ - Recycle Bin management: view, restore, permanently delete, sort, and search
++- Auto delete for the Recycle Bin: permanently remove items after a set time and/or keep the bin under a maximum size (oldest items first)
+ - History of deleted apps/files, with a configurable retention period
+ - Light and dark theme
+ - Dutch and English UI
+diff --git a/installer/DropUninstaller.iss b/installer/DropUninstaller.iss
+index ae82b1e..2ff28fb 100644
+--- a/installer/DropUninstaller.iss
++++ b/installer/DropUninstaller.iss
+@@ -4,7 +4,7 @@
+ ; ..\DropUninstaller\bin\Release\publish-v5\DropUninstaller.exe
+ 
+ #define MyAppName "Drop Uninstaller"
+-#define MyAppVersion "1.45.6"
++#define MyAppVersion "1.46.0"
+ #define MyAppPublisher "redubbledd1-ops"
+ #define MyAppExeName "DropUninstaller.exe"
+ ; Stable, not version-suffixed — a hand-maintained "publish-vNNN" name is
+-- 
+2.43.0
+
