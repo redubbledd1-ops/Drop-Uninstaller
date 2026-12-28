@@ -7,6 +7,13 @@
 DropUninstaller/bin/Release/publish-v*/
 installer/output/
 
+# Local-only folders: Claude Code worktrees, old copies and scratch output
+.claude/
+backup/
+Claude outputs/
+docs/
+tools/
+
 # rommel van het systeem en de editor
 .DS_Store
 Thumbs.db
@@ -25,25 +32,6 @@ desktop.ini
 *.pem
 *.key
 
-# rommel van het systeem en de editor
-.DS_Store
-Thumbs.db
-desktop.ini
-*.log
-.idea/
-.vscode/
-*.iml
-*.swp
-*~
-# een geheugendump van de JVM (Android Studio zet hem in de
-# projectmap): honderden MB, en boven de 100 MB weigert GitHub de
-# hele push — ook als het bestand allang weg is, want het staat dan
-# nog in je geschiedenis
+# JVM heap dump (Android Studio puts it in the project folder): hundreds
+# of MB, and GitHub refuses a push over 100 MB even after the file is gone
 *.hprof
-
-# sleutels en wachtwoorden horen niet in de geschiedenis
-.env
-.env.*
-!.env.example
-*.pem
-*.key
