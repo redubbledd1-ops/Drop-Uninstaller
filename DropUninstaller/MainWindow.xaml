@@ -11,6 +11,7 @@
         Background="{DynamicResource AppBg}" Foreground="{DynamicResource TextBr}"
         SizeChanged="Window_SizeChanged"
         PreviewKeyDown="Window_PreviewKeyDown"
+        PreviewTextInput="Window_PreviewTextInput"
         AllowDrop="True" DragOver="DropZone_DragOver" Drop="DropZone_Drop">
     <Window.Resources>
         <conv:AppIconConverter x:Key="AppIconConverter"/>

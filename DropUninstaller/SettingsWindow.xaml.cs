@@ -84,6 +84,7 @@ public partial class SettingsWindow : Window
 
         ThemeComboBox.SelectedItem = _settings.Theme == "dark" ? ThemeDarkItem : ThemeLightItem;
         StartPageComboBox.SelectedItem = _settings.StartPage == "recyclebin" ? StartPageRecycleBinItem : StartPageAppsItem;
+        DoubleClickComboBox.SelectedItem = _settings.AppsDoubleClick == "folder" ? DoubleClickFolderItem : DoubleClickAppItem;
 
         AutoRefreshComboBox.SelectedItem = _settings.AutoRefreshIntervalSeconds switch
         {
@@ -125,7 +126,7 @@ public partial class SettingsWindow : Window
 
     private IEnumerable<ComboBox> AllComboBoxes() => new[]
     {
-        LanguageComboBox, ThemeComboBox, StartPageComboBox, AutoRefreshComboBox,
+        LanguageComboBox, ThemeComboBox, StartPageComboBox, AutoRefreshComboBox, DoubleClickComboBox,
         AgeUnitComboBox, SizeUnitComboBox, IconOverflowUnitComboBox,
         FileRetentionComboBox, ProgramRetentionComboBox
     };
@@ -252,6 +253,13 @@ public partial class SettingsWindow : Window
         SetText(ContextMenuUninstallHint, t(
             "Voegt een optie toe aan het rechtermuisklik-menu van .exe-bestanden en snelkoppelingen om ze direct met Drop Uninstaller te uninstallen.",
             "Adds an option to the right-click menu of .exe files and shortcuts to uninstall them directly with Drop Uninstaller."));
+
+        DoubleClickTitle.Text = t("Dubbelklikken in Applicaties", "Double-click in Applications");
+        SetText(DoubleClickHint, t(
+            "Wat er gebeurt als je dubbelklikt op een programma. Via rechtermuisklik kun je altijd allebei.",
+            "What happens when you double-click a program. Both are always available on right-click."));
+        DoubleClickAppItem.Content = t("Programma starten", "Start the program");
+        DoubleClickFolderItem.Content = t("Map openen", "Open the folder");
 
         ShowFileExtensionsTitle.Text = t("Bestandsextensie tonen bij programmanamen", "Show file extension on program names");
         SetText(ShowFileExtensionsHint, t(
@@ -418,6 +426,15 @@ public partial class SettingsWindow : Window
             return;
 
         _settings.StartPage = (string)item.Tag;
+        _settings.Save();
+    }
+
+    private void DoubleClickComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_loaded || DoubleClickComboBox.SelectedItem is not ComboBoxItem item)
+            return;
+
+        _settings.AppsDoubleClick = (string)item.Tag;
         _settings.Save();
     }
 

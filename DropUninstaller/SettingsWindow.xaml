@@ -362,6 +362,24 @@
                         </ContentControl>
                     </Grid>
                 </Border>
+                <Border Style="{StaticResource RowStyle}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,18,0">
+                            <TextBlock x:Name="DoubleClickTitle" Style="{StaticResource RowTitleStyle}"/>
+                            <TextBlock x:Name="DoubleClickHint" Style="{StaticResource RowHintStyle}"/>
+                        </StackPanel>
+                        <ContentControl Grid.Column="1" VerticalAlignment="Center" Focusable="False" IsTabStop="False">
+                            <ComboBox x:Name="DoubleClickComboBox" Width="220" SelectionChanged="DoubleClickComboBox_SelectionChanged">
+                                <ComboBoxItem x:Name="DoubleClickAppItem" Tag="app"/>
+                                <ComboBoxItem x:Name="DoubleClickFolderItem" Tag="folder"/>
+                            </ComboBox>
+                        </ContentControl>
+                    </Grid>
+                </Border>
                 </StackPanel>
             </Border>
         </StackPanel>

@@ -383,7 +383,11 @@ public partial class MainWindow : Window
         if (FindAncestor<ListViewItem>(e.OriginalSource as DependencyObject) is null)
             return;
 
-        OpenAppMenuItem_Click(sender, e);
+        // Same for every app, as set in Settings; right-click has both.
+        if (_settings.AppsDoubleClick == "folder")
+            OpenSelectedAppLocation();
+        else
+            StartSelectedApp();
     }
 
     /// Delete key uninstalls the selected app(s), same as the "Verwijder"
@@ -1886,6 +1890,83 @@ public partial class MainWindow : Window
         SearchBox.Text = string.Empty;
     }
 
+    // ---- Type-to-find: jump to an item by typing its first letter(s) ----
+
+    private static readonly TimeSpan TypeAheadReset = TimeSpan.FromSeconds(1);
+    private string _typeAhead = "";
+    private DateTime _typeAheadLast;
+
+    /// Like Explorer: whenever no text field has the focus, typing a letter
+    /// selects the next item in the open list whose name starts with it —
+    /// pressing the same letter again goes on to the next one, and typing a
+    /// few letters quickly ("chr") jumps to the first name starting with
+    /// that. Works on all three tabs, follows the list's current sort and
+    /// search filter.
+    private void Window_PreviewTextInput(object sender, TextCompositionEventArgs e)
+    {
+        if (string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0]))
+            return;
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control) || Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))
+            return;
+        if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox
+            || Keyboard.FocusedElement is ComboBox { IsEditable: true })
+            return;
+
+        var target = ActiveTypeAheadList();
+        if (target is null)
+            return;
+        var (list, nameOf) = target.Value;
+
+        var now = DateTime.UtcNow;
+        var typed = e.Text;
+        if (string.IsNullOrWhiteSpace(typed) && (_typeAhead.Length == 0 || now - _typeAheadLast > TypeAheadReset))
+            return; // a lone space is not a search
+
+        _typeAhead = now - _typeAheadLast > TypeAheadReset ? typed : _typeAhead + typed;
+        _typeAheadLast = now;
+
+        var items = list.Items.Cast<object>().ToList();
+        if (items.Count == 0)
+            return;
+
+        // "aaa" = cycle through names starting with "a"; anything else is a
+        // prefix to find, starting at the current item so it stays put
+        // while the typed prefix still matches it.
+        var repeatOfOne = _typeAhead.Length > 1 && _typeAhead.All(c => char.ToUpperInvariant(c) == char.ToUpperInvariant(_typeAhead[0]));
+        var prefix = repeatOfOne ? _typeAhead[..1] : _typeAhead;
+        var current = list.SelectedItem is { } sel ? items.IndexOf(sel) : -1;
+        var start = repeatOfOne || _typeAhead.Length == 1 ? current + 1 : Math.Max(current, 0);
+
+        for (var n = 0; n < items.Count; n++)
+        {
+            var item = items[(start + n) % items.Count];
+            var name = nameOf(item);
+            if (!name.StartsWith(prefix, StringComparison.CurrentCultureIgnoreCase))
+                continue;
+
+            list.SelectedItems.Clear();
+            list.SelectedItem = item;
+            list.ScrollIntoView(item);
+            list.UpdateLayout();
+            if (list.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem container)
+                container.Focus();
+            break;
+        }
+
+        e.Handled = true;
+    }
+
+    private (ListBox List, Func<object, string> NameOf)? ActiveTypeAheadList()
+    {
+        if (ReferenceEquals(MainTabControl.SelectedItem, RecycleBinTab))
+            return (ActiveRecycleBinList, o => (o as RecycleBinItem)?.Name ?? "");
+        if (ReferenceEquals(MainTabControl.SelectedItem, AppsTab))
+            return (AppsListView, o => (o as AppMatchResult)?.App.DisplayName ?? "");
+        if (ReferenceEquals(MainTabControl.SelectedItem, DeletedAppsTab))
+            return (DeletedAppsListView, o => (o as DeletedAppsRow)?.Name ?? "");
+        return null;
+    }
+
     private void DropZone_DragOver(object sender, DragEventArgs e)
     {
         // Items being dragged OUT of the Recycle Bin list must never be
@@ -2715,18 +2796,18 @@ public partial class MainWindow : Window
         var hasPath = single is not null && !string.IsNullOrWhiteSpace(GetAppPath(single));
         var isAppx = single?.App.IsAppx ?? false;
 
-        // Store apps install into C:\Program Files\WindowsApps, which a
-        // standard account can't browse into — "Open locatie" would just
-        // land on Program Files itself, so it's hidden for these apps.
-        // Making a desktop shortcut is the thing that's actually a hassle
-        // for them, so that option is offered instead, first in the menu.
+        // Making a desktop shortcut is a hassle for Store apps (no .exe to
+        // point at), so that option is offered for them, first in the menu.
         CreateDesktopShortcutMenuItem.Visibility = isAppx ? Visibility.Visible : Visibility.Collapsed;
         CreateDesktopShortcutMenuItem.IsEnabled = isAppx && !string.IsNullOrWhiteSpace(single?.App.AppUserModelId);
 
-        OpenAppMenuItem.IsEnabled = hasPath;
+        // Both actions for every app, whatever double-click is set to. A
+        // Store app's own package folder inside WindowsApps can be opened
+        // directly (only WindowsApps itself can't be browsed).
+        OpenAppMenuItem.IsEnabled = isAppx ? !string.IsNullOrWhiteSpace(single?.App.AppUserModelId) : hasPath;
         CopyAppAddressMenuItem.IsEnabled = hasPath;
-        OpenAppLocationMenuItem.Visibility = isAppx ? Visibility.Collapsed : Visibility.Visible;
-        OpenAppLocationMenuItem.IsEnabled = hasPath && !isAppx;
+        OpenAppLocationMenuItem.Visibility = Visibility.Visible;
+        OpenAppLocationMenuItem.IsEnabled = hasPath;
         DeleteAppMenuItem.IsEnabled = hasSelection;
         // One desktop program at a time: Store apps are removed by Windows
         // itself and have nothing to force.
@@ -2756,18 +2837,32 @@ public partial class MainWindow : Window
     private static string GetAppPath(AppMatchResult result) =>
         result.App.InstallLocation ?? result.Shortcut?.TargetPath ?? "";
 
-    private void OpenAppMenuItem_Click(object sender, RoutedEventArgs e)
+    private void OpenAppMenuItem_Click(object sender, RoutedEventArgs e) => StartSelectedApp();
+
+    private void StartSelectedApp()
     {
         var selected = AppsListView.SelectedItems.Cast<AppMatchResult>().FirstOrDefault();
         if (selected is null)
             return;
 
-        var path = selected.Shortcut?.TargetPath ?? selected.App.InstallLocation ?? "";
-        if (string.IsNullOrWhiteSpace(path))
-            return;
-
         try
         {
+            // A Store app has no .exe to start (its install folder is all
+            // the old code had, so "Open" landed in WindowsApps instead);
+            // the shell starts it by its AppUserModelID.
+            if (selected.App.IsAppx && !string.IsNullOrWhiteSpace(selected.App.AppUserModelId))
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", $"shell:AppsFolder\\{selected.App.AppUserModelId}")
+                {
+                    UseShellExecute = true
+                });
+                return;
+            }
+
+            var path = selected.Shortcut?.TargetPath ?? selected.App.InstallLocation ?? "";
+            if (string.IsNullOrWhiteSpace(path))
+                return;
+
             Process.Start(new ProcessStartInfo(path)
             {
                 WorkingDirectory = Path.GetDirectoryName(path) ?? "",
@@ -2792,7 +2887,9 @@ public partial class MainWindow : Window
             Clipboard.SetText(path);
     }
 
-    private void OpenAppLocationMenuItem_Click(object sender, RoutedEventArgs e)
+    private void OpenAppLocationMenuItem_Click(object sender, RoutedEventArgs e) => OpenSelectedAppLocation();
+
+    private void OpenSelectedAppLocation()
     {
         var selected = AppsListView.SelectedItems.Cast<AppMatchResult>().FirstOrDefault();
         if (selected is null)

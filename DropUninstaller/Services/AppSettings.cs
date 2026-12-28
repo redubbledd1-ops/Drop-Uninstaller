@@ -17,6 +17,10 @@ public sealed class AppSettings
     /// the leftovers window.
     public bool AutoRemoveBrokenShortcuts { get; set; } = true;
 
+    /// "app" (start the program) or "folder" (open its install folder) —
+    /// what a double-click on a row in Applications does, for every app.
+    public string AppsDoubleClick { get; set; } = "app";
+
     /// "auto" (detect Dutch, else English), "nl", or "en".
     public string Language { get; set; } = "auto";
 
