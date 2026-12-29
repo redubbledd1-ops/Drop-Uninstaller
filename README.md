@@ -4,6 +4,8 @@ MacOS-inspired drag-and-drop uninstaller for Windows, with deep cleanup, Force R
 
 [**Download the latest version**](https://github.com/redubbledd1-ops/Drop-Uninstaller/releases/latest)
 
+Windows may show a SmartScreen warning when you first run it. See [Installation](#installation).
+
 ![Drop Uninstaller main window](screenshots/main-window.png)
 
 ### Drag-and-drop uninstallation
@@ -94,6 +96,24 @@ Keep a record of deleted files and folders, including permanently deleted items.
 ![Settings in the dark theme](screenshots/settings.png)
 
 [**Download the latest version**](https://github.com/redubbledd1-ops/Drop-Uninstaller/releases/latest)
+
+## Installation
+
+Download one of the two files from the [latest release](https://github.com/redubbledd1-ops/Drop-Uninstaller/releases/latest):
+
+- `DropUninstaller-Setup-<version>.exe`: the installer (recommended). Adds Start menu and desktop shortcuts, the right-click menu entry, and an entry in Windows' installed apps list.
+- `DropUninstaller-Portable-<version>.zip`: no installation. Unzip it anywhere and run `DropUninstaller.exe`.
+
+### "Windows protected your PC"
+
+Windows SmartScreen shows this warning for new apps that are not yet code-signed and have not yet been downloaded by many people. It does not mean a virus was found. Drop Uninstaller is open source and built from this repository by [GitHub Actions](.github/workflows/release.yml); code signing has been applied for (see [Code signing policy](#code-signing-policy)).
+
+To run it anyway:
+
+1. Click **More info**.
+2. Click **Run anyway**.
+
+Your browser may also ask whether to keep the download: choose **Keep**.
 
 ## Code signing policy
 

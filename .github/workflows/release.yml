@@ -78,6 +78,14 @@ jobs:
           wait-for-completion-timeout-in-seconds: 86400
           output-artifact-directory: DropUninstaller/bin/Release/publish
 
+      # ---- Portable zip: the same (signed) files, no installer ----
+      - name: Build portable zip
+        shell: pwsh
+        run: |
+          $v = '${{ steps.version.outputs.version }}'
+          New-Item -ItemType Directory -Force installer/output | Out-Null
+          Compress-Archive -Path DropUninstaller/bin/Release/publish/* -DestinationPath "installer/output/DropUninstaller-Portable-$v.zip" -CompressionLevel Optimal
+
       # ---- Build the installer around the (signed) files ----
       - name: Install Inno Setup if missing
         shell: pwsh
@@ -112,11 +120,13 @@ jobs:
           wait-for-completion-timeout-in-seconds: 86400
           output-artifact-directory: installer/output
 
-      - name: Upload installer
+      - name: Upload installer and portable zip
         uses: actions/upload-artifact@v4
         with:
-          name: DropUninstaller-Setup-${{ steps.version.outputs.version }}
-          path: installer/output/DropUninstaller-Setup-${{ steps.version.outputs.version }}.exe
+          name: DropUninstaller-${{ steps.version.outputs.version }}
+          path: |
+            installer/output/DropUninstaller-Setup-${{ steps.version.outputs.version }}.exe
+            installer/output/DropUninstaller-Portable-${{ steps.version.outputs.version }}.zip
 
       - name: Create draft release
         if: github.ref_type == 'tag'
@@ -125,4 +135,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $v = '${{ steps.version.outputs.version }}'
-          gh release create "v$v" "installer/output/DropUninstaller-Setup-$v.exe" --draft --title "Drop Uninstaller $v" --generate-notes
+          $notes = @"
+          ### Download
+
+          - **DropUninstaller-Setup-$v.exe**: installer (recommended)
+          - **DropUninstaller-Portable-$v.zip**: no installation, unzip and run ``DropUninstaller.exe``
+
+          ### "Windows protected your PC"
+
+          Windows SmartScreen may warn about new apps that are not yet code-signed. It does not mean a virus was found. Click **More info**, then **Run anyway**. [Why this happens](https://github.com/redubbledd1-ops/Drop-Uninstaller#windows-protected-your-pc)
+
+          "@
+          Set-Content -Path release-notes.md -Value ($notes -replace '(?m)^ {10}', '') -Encoding utf8
+          gh release create "v$v" "installer/output/DropUninstaller-Setup-$v.exe" "installer/output/DropUninstaller-Portable-$v.zip" `
+            --draft --title "Drop Uninstaller $v" --notes-file release-notes.md --generate-notes
