@@ -224,6 +224,8 @@
                                 <MenuItem x:Name="CopyDeletedOldPathMenuItem" Click="CopyDeletedOldPathMenuItem_Click"/>
                                 <MenuItem x:Name="OpenDeletedOldPathMenuItem" Click="OpenDeletedOldPathMenuItem_Click"/>
                                 <Separator/>
+                                <MenuItem x:Name="UndoCleanupMenuItem" Click="UndoCleanupMenuItem_Click"/>
+                                <Separator/>
                                 <MenuItem x:Name="DeletedAppsPropertiesMenuItem" Click="DeletedAppsPropertiesMenuItem_Click"/>
                                 <Separator/>
                                 <MenuItem x:Name="DeletedAppsSortMenuItem">
@@ -283,6 +285,13 @@
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
                     <TextBlock x:Name="RefreshButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+            <!-- Applications tab only: snapshot before/after an installation. -->
+            <Button x:Name="TrackInstallButton" DockPanel.Dock="Left" Padding="12,8" Margin="8,0,0,0" Click="TrackInstallButton_Click">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="TrackInstallButtonIcon" Text="&#xE7B3;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TrackInstallButtonText" Margin="6,0,0,0" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
             <Button x:Name="SettingsButton" DockPanel.Dock="Right" Padding="12,8" Click="SettingsButton_Click">

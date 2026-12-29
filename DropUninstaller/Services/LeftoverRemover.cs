@@ -72,11 +72,11 @@ public static class LeftoverRemover
                         FileRecycler.RecycleToBin(item.Path);
                         break;
                     case LeftoverKind.RegistryKey:
-                        BackupRegistryKey(item.Path);
+                        BackupOf[item] = BackupRegistryKey(item.Path);
                         DeleteRegistryKey(item.Path);
                         break;
                     case LeftoverKind.RegistryValue:
-                        BackupRegistryValue(item.Path, item.Name!);
+                        BackupOf[item] = BackupRegistryValue(item.Path, item.Name!);
                         DeleteRegistryValue(item.Path, item.Name!);
                         break;
                     case LeftoverKind.Program:
@@ -120,19 +120,19 @@ public static class LeftoverRemover
                 switch (item.Kind)
                 {
                     case LeftoverKind.RegistryKey:
-                        BackupRegistryKey(item.Path);
+                        BackupOf[item] = BackupRegistryKey(item.Path);
                         break;
                     case LeftoverKind.RegistryValue:
-                        BackupRegistryValue(item.Path, item.Name!);
+                        BackupOf[item] = BackupRegistryValue(item.Path, item.Name!);
                         break;
                     case LeftoverKind.Service:
-                        BackupRegistryKey($@"HKEY_LOCAL_MACHINE\{ServicesKey}\{item.Path}");
+                        BackupOf[item] = BackupRegistryKey($@"HKEY_LOCAL_MACHINE\{ServicesKey}\{item.Path}");
                         break;
                     case LeftoverKind.FirewallRule:
-                        BackupRegistryValue($@"HKEY_LOCAL_MACHINE\{SystemLeftoverScanner.FirewallRulesKey}", item.Path);
+                        BackupOf[item] = BackupRegistryValue($@"HKEY_LOCAL_MACHINE\{SystemLeftoverScanner.FirewallRulesKey}", item.Path);
                         break;
                     case LeftoverKind.ScheduledTask:
-                        BackupScheduledTask(item.Path);
+                        BackupOf[item] = BackupScheduledTask(item.Path);
                         break;
                     case LeftoverKind.Program:
                         continue; // not an elevated step: see Remove
@@ -287,16 +287,27 @@ public static class LeftoverRemover
         throw first ?? new IOException("No uninstaller.");
     }
 
+    /// The backup file made for each removed item, for the cleanup log
+    /// (CleanupLogs) — so "undo" knows exactly which files to put back.
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<LeftoverItem, string> BackupOf = new();
+
+    /// A new file name in BackupFolder. Two backups in the same second with
+    /// the same leaf (the "Run" value and its "StartupApproved\Run" twin)
+    /// get a number instead of overwriting each other.
     private static string BackupFile(string leaf, string extension)
     {
         Directory.CreateDirectory(BackupFolder);
         var safeLeaf = string.Concat(leaf.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-        return Path.Combine(BackupFolder, $"{DateTime.Now:yyyyMMdd-HHmmss}_{safeLeaf}{extension}");
+        var stem = Path.Combine(BackupFolder, $"{DateTime.Now:yyyyMMdd-HHmmss}_{safeLeaf}");
+        var file = stem + extension;
+        for (var n = 2; File.Exists(file); n++)
+            file = $"{stem} ({n}){extension}";
+        return file;
     }
 
     /// Writes a .reg file with just this one value (exporting the whole
     /// key would, on import, also bring back values removed since).
-    private static void BackupRegistryValue(string keyPath, string valueName)
+    private static string BackupRegistryValue(string keyPath, string valueName)
     {
         var (hive, subKey) = SplitRegistryPath(keyPath);
         using var key = hive.OpenSubKey(subKey)
@@ -322,6 +333,7 @@ public static class LeftoverRemover
         var text = $"Windows Registry Editor Version 5.00\r\n\r\n[{keyPath}]\r\n{Quote(valueName)}={data}\r\n";
         var file = BackupFile($"{keyPath[(keyPath.LastIndexOf('\\') + 1)..]}_{valueName}", ".reg");
         File.WriteAllText(file, text, Encoding.Unicode);
+        return file;
     }
 
     private static void DeleteRegistryValue(string keyPath, string valueName)
@@ -332,11 +344,13 @@ public static class LeftoverRemover
     }
 
     /// Saves the task's XML; `schtasks /create /tn <name> /xml <file>` puts it back.
-    private static void BackupScheduledTask(string taskPath)
+    private static string BackupScheduledTask(string taskPath)
     {
         var xml = WithTask(taskPath, task => (string)task.Xml)
                   ?? throw new IOException($"Task '{taskPath}' could not be read.");
-        File.WriteAllText(BackupFile(taskPath.Trim('\\').Replace('\\', '_'), ".xml"), xml, Encoding.Unicode);
+        var file = BackupFile(taskPath.Trim('\\').Replace('\\', '_'), ".xml");
+        File.WriteAllText(file, xml, Encoding.Unicode);
+        return file;
     }
 
     private static bool ScheduledTaskExists(string taskPath)
@@ -368,7 +382,7 @@ public static class LeftoverRemover
         }
     }
 
-    private static void BackupRegistryKey(string fullPath)
+    private static string BackupRegistryKey(string fullPath)
     {
         var file = BackupFile(fullPath[(fullPath.LastIndexOf('\\') + 1)..], ".reg");
 
@@ -391,6 +405,7 @@ public static class LeftoverRemover
         // Never delete a key we couldn't back up first.
         if (!process.HasExited || process.ExitCode != 0 || !File.Exists(file))
             throw new IOException($"Backup of '{fullPath}' failed (reg export), so it was not deleted.");
+        return file;
     }
 
     private static void DeleteRegistryKey(string fullPath)

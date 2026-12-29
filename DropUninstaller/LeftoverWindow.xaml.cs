@@ -1,5 +1,6 @@
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Input;
 using DropUninstaller.Models;
 using DropUninstaller.Services;
 
@@ -21,11 +22,17 @@ public partial class LeftoverWindow : Window
 
     private readonly List<Row> _rows;
     private readonly bool _dark;
+    private readonly string _appName;
+    private readonly bool _forced;
+    private readonly AppSettings? _settings;
 
     private LeftoverWindow(Window? owner, string appName, IReadOnlyList<LeftoverItem> items, bool dark,
-        ForcedRemoval.Plan? forced = null, IReadOnlySet<LeftoverItem>? preselected = null)
+        ForcedRemoval.Plan? forced = null, IReadOnlySet<LeftoverItem>? preselected = null, AppSettings? settings = null)
     {
         InitializeComponent();
+        _appName = appName;
+        _forced = forced is not null;
+        _settings = settings;
         if (owner is not null)
         {
             Owner = owner;
@@ -63,6 +70,12 @@ public partial class LeftoverWindow : Window
             if (forced.InstallFolderNote is { } reason)
                 header += "\n\n" + reason;
             HeaderText.Text = header;
+
+            RestorePointCheckBox.Content = AppLocalization.T(
+                "Eerst een Windows-herstelpunt maken (aanbevolen)",
+                "Create a Windows restore point first (recommended)");
+            RestorePointCheckBox.IsChecked = settings?.RestorePointBeforeForce ?? true;
+            RestorePointCheckBox.Visibility = Visibility.Visible;
         }
 
         _rows = items.Select(item => new Row
@@ -93,8 +106,8 @@ public partial class LeftoverWindow : Window
         IReadOnlySet<LeftoverItem>? preselected = null) =>
         new LeftoverWindow(owner, appName, items, dark, preselected: preselected).ShowDialog();
 
-    public static void ShowForced(Window owner, string appName, ForcedRemoval.Plan plan, bool dark) =>
-        new LeftoverWindow(owner, appName, plan.Items, dark, plan).ShowDialog();
+    public static void ShowForced(Window owner, string appName, ForcedRemoval.Plan plan, bool dark, AppSettings settings) =>
+        new LeftoverWindow(owner, appName, plan.Items, dark, plan, settings: settings).ShowDialog();
 
     public static void ShowStandalone(string appName, IReadOnlyList<LeftoverItem> items, bool dark,
         IReadOnlySet<LeftoverItem>? preselected = null) =>
@@ -129,8 +142,57 @@ public partial class LeftoverWindow : Window
         DeleteButton.IsEnabled = false;
         CloseButton.IsEnabled = false;
 
-        var problems = LeftoverRemover.Remove(userItems)
-            .Select(f => $"{f.Item.Path}: {f.Reason}")
+        // A restore point before anything is removed — only for a forced
+        // removal, which goes around the program's own uninstaller.
+        if (_forced && RestorePointCheckBox.IsChecked == true)
+        {
+            if (_settings is not null && !_settings.RestorePointBeforeForce)
+            {
+                _settings.RestorePointBeforeForce = true;
+                _settings.Save();
+            }
+
+            string? why;
+            try
+            {
+                Mouse.OverrideCursor = Cursors.Wait;
+                why = await Task.Run(() => CleanupLogs.CreateRestorePoint($"Drop Uninstaller: {_appName}"));
+            }
+            catch (OperationCanceledException)
+            {
+                why = AppLocalization.T("geen toestemming gegeven", "permission not given");
+            }
+            catch (Exception ex)
+            {
+                why = ex.Message;
+            }
+            finally
+            {
+                Mouse.OverrideCursor = null;
+            }
+
+            if (why is not null && !ConfirmDialog.Show(this,
+                    AppLocalization.TF("Er is geen herstelpunt gemaakt: {0}\n\nToch doorgaan zonder herstelpunt?",
+                        "No restore point was made: {0}\n\nContinue without a restore point?", why),
+                    AppLocalization.T("Geen herstelpunt", "No restore point"),
+                    AppLocalization.T("Doorgaan", "Continue"),
+                    AppLocalization.T("Annuleren", "Cancel"), _dark))
+            {
+                DeleteButton.IsEnabled = true;
+                CloseButton.IsEnabled = true;
+                return;
+            }
+        }
+        else if (_forced && _settings is not null && _settings.RestorePointBeforeForce)
+        {
+            _settings.RestorePointBeforeForce = false;
+            _settings.Save();
+        }
+
+        var failures = LeftoverRemover.Remove(userItems);
+        var failed = new HashSet<LeftoverItem>(failures.Select(f => f.Item));
+        var problems = failures
+            .Select(f => $"{f.Item.Display}: {f.Reason}")
             .ToList();
 
         if (adminItems.Count > 0)
@@ -149,22 +211,43 @@ public partial class LeftoverWindow : Window
                 try
                 {
                     var remaining = await Task.Run(() => LeftoverRemover.RemoveElevated(adminItems));
-                    problems.AddRange(remaining.Select(item => $"{item.Path}: {AppLocalization.T("nog aanwezig", "still present")}"));
+                    failed.UnionWith(remaining);
+                    problems.AddRange(remaining.Select(item => $"{item.Display}: {AppLocalization.T("nog aanwezig", "still present")}"));
                 }
                 catch (OperationCanceledException)
                 {
-                    problems.AddRange(adminItems.Select(item => $"{item.Path}: {AppLocalization.T("geen toestemming gegeven", "permission not given")}"));
+                    failed.UnionWith(adminItems);
+                    problems.AddRange(adminItems.Select(item => $"{item.Display}: {AppLocalization.T("geen toestemming gegeven", "permission not given")}"));
                 }
                 catch (Exception ex)
                 {
-                    problems.AddRange(adminItems.Select(item => $"{item.Path}: {ex.Message}"));
+                    failed.UnionWith(adminItems);
+                    problems.AddRange(adminItems.Select(item => $"{item.Display}: {ex.Message}"));
                 }
             }
             else
             {
-                problems.AddRange(adminItems.Select(item => $"{item.Path}: {AppLocalization.T("overgeslagen", "skipped")}"));
+                failed.UnionWith(adminItems);
+                problems.AddRange(adminItems.Select(item => $"{item.Display}: {AppLocalization.T("overgeslagen", "skipped")}"));
             }
         }
+
+        // What was removed and where its backup is, so the whole cleanup
+        // can be undone later (Deleted tab > right-click).
+        CleanupLogs.Save(new CleanupLog
+        {
+            AppName = _appName,
+            TimeUtc = DateTime.UtcNow,
+            Forced = _forced,
+            Items = selected.Select(item => new CleanupLogItem
+            {
+                Kind = item.Kind,
+                Path = item.Path,
+                Name = item.Name,
+                Outcome = failed.Contains(item) ? "failed" : "removed",
+                Backup = LeftoverRemover.BackupOf.TryGetValue(item, out var backup) ? backup : null
+            }).ToList()
+        });
 
         if (problems.Count > 0)
         {

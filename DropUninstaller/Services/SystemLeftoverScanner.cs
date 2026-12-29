@@ -43,6 +43,7 @@ public static class SystemLeftoverScanner
         Run(ScanFirewallRules);
         Run(ScanShellExtensions);
         Run(ScanCompanionPrograms);
+        Run(ScanInstallTraces);
 
         return result
             .DistinctBy(r => (r.Item.Kind, r.Item.Path.ToLowerInvariant(), r.Item.Name?.ToLowerInvariant()))
@@ -55,6 +56,7 @@ public static class SystemLeftoverScanner
         public List<string> Folders { get; }
         public List<InstalledApp> Others { get; }
         public bool NameRuleOn { get; }
+        public HashSet<string> FamilyKeys { get; }
 
         public Context(InstalledApp app, IReadOnlyCollection<string> folders, IReadOnlyCollection<InstalledApp> installed,
             IReadOnlyCollection<string>? familyKeys)
@@ -62,6 +64,7 @@ public static class SystemLeftoverScanner
             App = app;
             var keys = new HashSet<string>(familyKeys ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase) { app.RegistryKeyPath };
             Others = installed.Where(a => !keys.Contains(a.RegistryKeyPath)).ToList();
+            FamilyKeys = keys;
 
             // Never a folder another installed program lives in (or that
             // holds one): a shared vendor folder.
@@ -91,6 +94,42 @@ public static class SystemLeftoverScanner
             && Others.Any(o => !string.IsNullOrWhiteSpace(o.InstallLocation)
                                && Path.IsPathFullyQualified(o.InstallLocation.Trim().Trim('"'))
                                && IsSameOrInside(path, o.InstallLocation.Trim().Trim('"').TrimEnd('\\')));
+    }
+
+    // ---- what a watched installation added ----
+
+    /// Everything the installer added, as recorded by "Track an
+    /// installation", that is still there. Ticked, since it was seen being
+    /// created — unless it also looks like another installed program's.
+    private static void ScanInstallTraces(Context ctx, List<SystemLeftover> result)
+    {
+        foreach (var trace in InstallMonitor.TracesFor(ctx.App, ctx.FamilyKeys))
+        {
+            foreach (var traced in trace.Items)
+            {
+                var item = traced.ToItem();
+                if (!LeftoverRemover.Exists(item))
+                    continue;
+
+                // Never a folder another installed program lives in.
+                if (item.Kind is LeftoverKind.Folder or LeftoverKind.File
+                    && ForcedRemoval.CheckInstallFolder(item.Path.TrimEnd('\\'), ctx.Others) is not null)
+                    continue;
+
+                var leaf = item.Kind switch
+                {
+                    LeftoverKind.RegistryValue => item.Name,
+                    LeftoverKind.FirewallRule => item.Name,
+                    LeftoverKind.Service => item.Path,
+                    _ => item.Path.TrimEnd('\\')[(item.Path.TrimEnd('\\').LastIndexOf('\\') + 1)..]
+                };
+                var elsewhere = (item.Kind is LeftoverKind.Folder or LeftoverKind.File && ctx.InOtherProgram(item.Path))
+                                || (!string.IsNullOrWhiteSpace(leaf)
+                                    && !LeftoverScanner.NameBelongsTo(leaf, ctx.App)
+                                    && ctx.Others.Any(o => LeftoverScanner.NameBelongsTo(leaf, o)));
+                result.Add(new(item, !elsewhere, false));
+            }
+        }
     }
 
     // ---- services and drivers ----

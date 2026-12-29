@@ -320,6 +320,7 @@ public partial class MainWindow : Window
         CopyDeletedOldPathMenuItem.Header = t("Kopieer oud adres", "Copy old address");
         OpenDeletedOldPathMenuItem.Header = t("Open oud adres", "Open old address");
         DeletedAppsPropertiesMenuItem.Header = t("Eigenschappen", "Properties");
+        UndoCleanupMenuItem.Header = t("Opruiming ongedaan maken", "Undo cleanup");
 
         DeletedAppsSortMenuItem.Header = t("Sorteren", "Sort by");
         SortByDeletedAtTypeMenuItem.Header = t("Type", "Type");
@@ -365,6 +366,7 @@ public partial class MainWindow : Window
         EmptyRecycleBinButton.ToolTip = EmptyRecycleBinButtonText.Text;
         SettingsButton.ToolTip = SettingsButtonText.Text;
         RefreshButton.ToolTip = RefreshButtonText.Text;
+        UpdateTrackInstallButton();
 
         UpdateUninstallButtonLabel();
         UpdateToolbarTextVisibility();
@@ -1403,10 +1405,10 @@ public partial class MainWindow : Window
         if (available <= 0)
             return;
 
-        var buttons = new[] { OpenRecycleBinButton, EmptyRecycleBinButton, UninstallButton, RefreshButton, SettingsButton };
+        var buttons = new[] { OpenRecycleBinButton, EmptyRecycleBinButton, UninstallButton, RefreshButton, TrackInstallButton, SettingsButton };
         var collapseOrder = new[]
         {
-            RefreshButtonText, OpenRecycleBinButtonText, EmptyRecycleBinButtonText,
+            RefreshButtonText, TrackInstallButtonText, OpenRecycleBinButtonText, EmptyRecycleBinButtonText,
             UninstallButtonText, SettingsButtonText
         };
 
@@ -1448,6 +1450,8 @@ public partial class MainWindow : Window
         var onDeleted = DeletedAppsTab is not null && ReferenceEquals(MainTabControl.SelectedItem, DeletedAppsTab);
 
         UninstallButton.Visibility = onDeleted ? Visibility.Collapsed : Visibility.Visible;
+        if (TrackInstallButton is not null)
+            TrackInstallButton.Visibility = onBin || onDeleted ? Visibility.Collapsed : Visibility.Visible;
 
         int count;
         if (onBin)
@@ -1669,6 +1673,7 @@ public partial class MainWindow : Window
         public required string DeletedAt { get; init; }
         public required DateTime DeletedAtUtc { get; init; }
         public required string OriginalPath { get; init; }
+        public bool IsProgram { get; init; }
 
         public string IconGlyph => Services.FileTypeIcon.GetGlyph(Name, OriginalPath);
     }
@@ -1738,7 +1743,8 @@ public partial class MainWindow : Window
                     Name = entry.Name,
                     DeletedAt = entry.DeletedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
                     DeletedAtUtc = entry.DeletedAtUtc,
-                    OriginalPath = entry.OriginalPath
+                    OriginalPath = entry.OriginalPath,
+                    IsProgram = entry.Kind == DeletionKind.Program
                 })
                 .ToList());
         }
@@ -2624,7 +2630,7 @@ public partial class MainWindow : Window
         // would otherwise offer the unticked items a second time.
         _forceRemoved.Add(app.RegistryKeyPath);
 
-        LeftoverWindow.ShowForced(this, app.DisplayName, plan, _settings.Theme == "dark");
+        LeftoverWindow.ShowForced(this, app.DisplayName, plan, _settings.Theme == "dark", _settings);
 
         // Its uninstall entry gone = it's off the programs list: record it
         // (unless the earlier uninstall attempt already did, as pending).
@@ -2980,9 +2986,17 @@ public partial class MainWindow : Window
                 foreach (var system in SystemLeftoverScanner.Scan(
                              app, family.Folders, installed, family.All.Select(a => a.RegistryKeyPath).ToList()))
                 {
-                    found.Add(system.Item);
-                    if (system.Dead && system.Item.Kind is not (LeftoverKind.DriverPackage or LeftoverKind.Program))
-                        preselected.Add(system.Item);
+                    // A traced folder or key the name scan found as well.
+                    var item = found.FirstOrDefault(i => i.Kind == system.Item.Kind
+                                                         && string.Equals(i.Path.TrimEnd('\\'), system.Item.Path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)
+                                                         && string.Equals(i.Name, system.Item.Name, StringComparison.OrdinalIgnoreCase));
+                    if (item is null)
+                    {
+                        item = system.Item;
+                        found.Add(item);
+                    }
+                    if (system.Dead && item.Kind is not (LeftoverKind.DriverPackage or LeftoverKind.Program))
+                        preselected.Add(item);
                 }
 
                 var extra = droppedLnk is null ? Array.Empty<string>() : new[] { droppedLnk };
@@ -3236,6 +3250,143 @@ public partial class MainWindow : Window
         CopyDeletedOldPathMenuItem.IsEnabled = hasPath;
         OpenDeletedOldPathMenuItem.IsEnabled = hasPath;
         DeletedAppsPropertiesMenuItem.IsEnabled = hasPath;
+
+        // Only for a program whose leftover cleanup can still be undone.
+        UndoCleanupMenuItem.Visibility = selected is { IsProgram: true } && CleanupLogs.LatestUndoable(selected.Name) is not null
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private bool _trackBusy;
+
+    private void UpdateTrackInstallButton()
+    {
+        var tracking = InstallMonitor.IsTracking;
+        TrackInstallButtonText.Text = tracking
+            ? AppLocalization.T("Klaar met installeren", "Done installing")
+            : AppLocalization.T("Installatie volgen", "Track an installation");
+        TrackInstallButtonIcon.Text = tracking ? "\uE73E" : "\uE7B3";
+        TrackInstallButton.ToolTip = tracking
+            ? AppLocalization.T("Vergelijk met de momentopname van vóór de installatie",
+                "Compare with the snapshot from before the installation")
+            : AppLocalization.T("Leg vast wat een installatie toevoegt, zodat verwijderen later alles vindt",
+                "Record what an installation adds, so uninstalling finds all of it later");
+    }
+
+    /// First click: a snapshot of where installers write. The user then
+    /// installs the program. Second click: compare, and keep what was added
+    /// for that program — its leftover cleanup then ticks exactly those.
+    /// The snapshot is on disk, so a restart in between (some installers
+    /// ask for one) doesn't lose it.
+    private async void TrackInstallButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_trackBusy)
+            return;
+        _trackBusy = true;
+        TrackInstallButton.IsEnabled = false;
+        Mouse.OverrideCursor = Cursors.Wait;
+        try
+        {
+            if (!InstallMonitor.IsTracking)
+            {
+                await StaTask.Run(() => { InstallMonitor.Start(); return true; });
+                Mouse.OverrideCursor = null;
+                Inform(AppLocalization.T(
+                        "Momentopname gemaakt. Installeer nu het programma en klik daarna op 'Klaar met installeren'.\n\nSluit tijdens het installeren liefst andere installaties en updates af: alles wat in de tussentijd verschijnt, wordt meegeteld.",
+                        "Snapshot taken. Install the program now, then click 'Done installing'.\n\nPreferably avoid other installs and updates meanwhile: anything that appears in between is counted."),
+                    AppLocalization.T("Installatie volgen", "Track an installation"));
+                return;
+            }
+
+            var trace = await StaTask.Run(InstallMonitor.Finish);
+            Mouse.OverrideCursor = null;
+            if (trace.Apps.Count == 0)
+            {
+                Inform(AppLocalization.T(
+                        "Er is geen nieuw programma in de lijst verschenen, dus er is niets vastgelegd.",
+                        "No new program appeared in the list, so nothing was recorded."),
+                    AppLocalization.T("Installatie volgen", "Track an installation"));
+            }
+            else
+            {
+                var lines = string.Join("\n", trace.Items.Take(15).Select(i => "• " + i.ToItem().Display));
+                if (trace.Items.Count > 15)
+                    lines += "\n…";
+                Inform(AppLocalization.TF(
+                        "Vastgelegd voor {0}: {1} onderdeel/onderdelen.\n\n{2}\n\nBij het verwijderen worden deze meteen aangevinkt in het opruimvenster.",
+                        "Recorded for {0}: {1} item(s).\n\n{2}\n\nWhen it's uninstalled, these are ticked right away in the cleanup window.",
+                        string.Join(", ", trace.Apps), trace.Items.Count, lines),
+                    AppLocalization.T("Installatie volgen", "Track an installation"));
+                Rescan();
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write(ex, "TrackInstall");
+            InstallMonitor.Cancel();
+            Mouse.OverrideCursor = null;
+            Inform(ex.Message, AppLocalization.T("Installatie volgen", "Track an installation"));
+        }
+        finally
+        {
+            Mouse.OverrideCursor = null;
+            TrackInstallButton.IsEnabled = true;
+            _trackBusy = false;
+            UpdateTrackInstallButton();
+            UpdateToolbarTextVisibility();
+        }
+    }
+
+    /// Puts back what the last leftover cleanup of this program removed:
+    /// folders from the Recycle Bin, registry keys, services, startup entries
+    /// and firewall rules from their .reg backup, tasks from their .xml.
+    private async void UndoCleanupMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = DeletedAppsListView.SelectedItems.Cast<DeletedAppsRow>().FirstOrDefault();
+        if (selected is null || CleanupLogs.LatestUndoable(selected.Name) is not { } log)
+            return;
+
+        var removed = log.Items.Where(i => i.Outcome == "removed").ToList();
+        var lines = string.Join("\n", removed.Take(12).Select(i => "• " + i.ToItem().Display));
+        if (removed.Count > 12)
+            lines += "\n…";
+        if (!Ask(
+                AppLocalization.TF(
+                    "Dit zet terug wat de opruiming van '{0}' op {1} heeft verwijderd ({2} item(s)):\n\n{3}\n\nEen verwijderde driver of een meegeïnstalleerd programma komt niet terug. Doorgaan?",
+                    "This puts back what the cleanup of '{0}' on {1} removed ({2} item(s)):\n\n{3}\n\nA removed driver or a program installed along with it doesn't come back. Continue?",
+                    log.AppName, log.TimeUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"), removed.Count, lines),
+                AppLocalization.T("Opruiming ongedaan maken", "Undo cleanup"),
+                AppLocalization.T("Terugzetten", "Put back"),
+                AppLocalization.T("Annuleren", "Cancel")))
+            return;
+
+        List<string> problems;
+        try
+        {
+            Mouse.OverrideCursor = Cursors.Wait;
+            problems = await StaTask.Run(() => CleanupLogs.Undo(log));
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write(ex, "UndoCleanup");
+            problems = new List<string> { ex.Message };
+        }
+        finally
+        {
+            Mouse.OverrideCursor = null;
+        }
+
+        var restartNote = removed.Any(i => i.Kind == LeftoverKind.Service)
+            ? "\n\n" + AppLocalization.T("Teruggezette diensten werken pas weer na een herstart van Windows.", "Restored services only work again after Windows restarts.")
+            : "";
+        Inform((problems.Count == 0
+                ? AppLocalization.T("Alles is teruggezet.", "Everything was put back.")
+                : AppLocalization.T("Niet alles kon worden teruggezet:", "Not everything could be put back:") + "\n\n" + string.Join("\n", problems)) + restartNote,
+            AppLocalization.T("Opruiming ongedaan maken", "Undo cleanup"));
     }
 
     private void CopyDeletedNameMenuItem_Click(object sender, RoutedEventArgs e)

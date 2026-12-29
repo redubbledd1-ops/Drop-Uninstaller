@@ -142,8 +142,16 @@ public static class ForcedRemoval
 
         void Add(LeftoverItem item, bool preselect)
         {
-            if (items.Any(i => i.Kind == item.Kind && string.Equals(i.Path, item.Path, StringComparison.OrdinalIgnoreCase)))
+            var existing = items.FirstOrDefault(i => i.Kind == item.Kind
+                                                     && string.Equals(i.Path.TrimEnd('\\'), item.Path.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)
+                                                     && string.Equals(i.Name, item.Name, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null)
+            {
+                // Found twice (by name and by an installation trace): ticked if either says so.
+                if (preselect)
+                    preselected.Add(existing);
                 return;
+            }
             items.Add(item);
             if (preselect)
                 preselected.Add(item);
