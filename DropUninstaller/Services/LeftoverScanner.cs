@@ -174,6 +174,8 @@ public static class LeftoverScanner
             (Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), false),
             (Environment.GetFolderPath(Environment.SpecialFolder.Programs), true),
             (Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), true),
+            (Environment.GetFolderPath(Environment.SpecialFolder.Startup), false),
+            (Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), false),
             (Path.Combine(appData, "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar"), false),
             (Path.Combine(appData, "Microsoft", "Internet Explorer", "Quick Launch"), false),
         };
@@ -227,6 +229,7 @@ public static class LeftoverScanner
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "LocalLow"),
             Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            Path.GetTempPath().TrimEnd('\\'),
         };
 
         foreach (var root in roots.Where(r => !string.IsNullOrEmpty(r)).Distinct(StringComparer.OrdinalIgnoreCase))

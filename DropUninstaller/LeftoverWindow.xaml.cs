@@ -14,7 +14,7 @@ public partial class LeftoverWindow : Window
     {
         public required LeftoverItem Item { get; init; }
         public bool IsChecked { get; set; }
-        public string Path => Item.Path;
+        public string Path => Item.Display;
         public required string KindLabel { get; init; }
         public required string AdminLabel { get; init; }
     }
@@ -42,13 +42,13 @@ public partial class LeftoverWindow : Window
 
         Title = AppLocalization.T("Resten gevonden", "Leftovers found");
         HeaderText.Text = AppLocalization.TF(
-            "'{0}' is verwijderd, maar deze mappen en registry-sleutels lijken er nog van over te zijn. Vink aan wat je wilt opruimen — controleer elk pad, want de herkenning gaat alleen op naam.",
-            "'{0}' was uninstalled, but these folders and registry keys look like they were left behind by it. Tick what you want to clean up — check each path, since they're recognised by name only.",
+            "'{0}' is verwijderd, maar dit lijkt er nog van over te zijn: mappen, registry-sleutels, diensten, taken, opstartitems of firewallregels. Vink aan wat je wilt opruimen — controleer elk item. Aangevinkt is wat duidelijk erbij hoort, zoals items die wijzen naar een bestand dat niet meer bestaat.",
+            "'{0}' was uninstalled, but these look like they were left behind by it: folders, registry keys, services, tasks, startup entries or firewall rules. Tick what you want to clean up — check each item. Ticked is what clearly belongs to it, such as items pointing at a file that no longer exists.",
             appName);
         SelectAllCheckBox.Content = AppLocalization.T("Alles selecteren", "Select all");
         FooterText.Text = AppLocalization.TF(
-            "Mappen gaan naar de Prullenbak. Van registry-sleutels wordt eerst een back-up (.reg) gemaakt in {0} — dubbelklik zo'n bestand om de sleutel terug te zetten.",
-            "Folders go to the Recycle Bin. Registry keys are first backed up (.reg) to {0} — double-click such a file to restore the key.",
+            "Mappen gaan naar de Prullenbak. Van registry-sleutels, diensten, opstartitems en firewallregels wordt eerst een back-up (.reg) gemaakt in {0}, van taken een .xml — dubbelklik een .reg-bestand om het terug te zetten.",
+            "Folders go to the Recycle Bin. Registry keys, services, startup entries and firewall rules are first backed up (.reg) to {0}, tasks as .xml — double-click a .reg file to restore it.",
             LeftoverRemover.BackupFolder);
         DeleteButton.Content = AppLocalization.T("Geselecteerde verwijderen", "Delete selected");
         CloseButton.Content = AppLocalization.T("Niets verwijderen", "Delete nothing");
@@ -57,8 +57,8 @@ public partial class LeftoverWindow : Window
         {
             Title = AppLocalization.T("Geforceerd verwijderen", "Force remove");
             var header = AppLocalization.TF(
-                "Dit verwijdert '{0}' zonder zijn eigen uninstaller. Aangevinkt: de installatiemap, de vermelding in de programmalijst en de snelkoppeling. Daaronder, niet aangevinkt, mogelijke resten op naam — controleer die paden.\n\nServices, drivers of systeemonderdelen die het programma heeft geïnstalleerd worden hiermee niet opgeruimd.",
-                "This removes '{0}' without its own uninstaller. Ticked: the install folder, its entry in the programs list and its shortcut. Below, unticked, possible leftovers recognised by name — check those paths.\n\nServices, drivers or system components the program installed are not cleaned up by this.",
+                "Dit verwijdert '{0}' zonder zijn eigen uninstaller. Aangevinkt: de installatiemap, de vermelding in de programmalijst, de snelkoppeling, en diensten, taken en dergelijke die naar de installatiemap of naar een verdwenen bestand wijzen. Daaronder, niet aangevinkt, mogelijke resten — controleer die.\n\nDiensten, drivers, taken, opstartitems en firewallregels van het programma staan er ook bij. Een driver of een meegeïnstalleerd programma wordt nooit vanzelf aangevinkt.",
+                "This removes '{0}' without its own uninstaller. Ticked: the install folder, its entry in the programs list, its shortcut, and services, tasks and the like that point at the install folder or at a file that no longer exists. Below, unticked, possible leftovers — check those.\n\nThe program's services, drivers, tasks, startup entries and firewall rules are listed too. A driver or a program installed along with it is never ticked by itself.",
                 appName);
             if (forced.InstallFolderNote is { } reason)
                 header += "\n\n" + reason;
@@ -73,6 +73,12 @@ public partial class LeftoverWindow : Window
             {
                 LeftoverKind.Folder => AppLocalization.T("Map", "Folder"),
                 LeftoverKind.File => AppLocalization.T("Bestand", "File"),
+                LeftoverKind.RegistryValue => AppLocalization.T("Opstartitem", "Startup entry"),
+                LeftoverKind.Service => AppLocalization.T("Dienst", "Service"),
+                LeftoverKind.ScheduledTask => AppLocalization.T("Taak", "Task"),
+                LeftoverKind.FirewallRule => AppLocalization.T("Firewall", "Firewall"),
+                LeftoverKind.DriverPackage => AppLocalization.T("Driver", "Driver"),
+                LeftoverKind.Program => AppLocalization.T("Programma", "Program"),
                 _ => AppLocalization.T("Registry", "Registry")
             },
             AdminLabel = LeftoverRemover.NeedsAdmin(item) ? AppLocalization.T("(beheerder)", "(admin)") : ""
@@ -131,8 +137,8 @@ public partial class LeftoverWindow : Window
         {
             var go = ConfirmDialog.Show(this,
                 AppLocalization.TF(
-                    "{0} item(s) staan op een plek waar beheerdersrechten voor nodig zijn (Program Files, ProgramData of HKEY_LOCAL_MACHINE). Windows vraagt daarvoor één keer toestemming.\n\nDoorgaan?",
-                    "{0} item(s) are in a location that needs administrator rights (Program Files, ProgramData or HKEY_LOCAL_MACHINE). Windows will ask for permission once.\n\nContinue?",
+                    "{0} item(s) hebben beheerdersrechten nodig (Program Files, ProgramData, HKEY_LOCAL_MACHINE, diensten, taken, firewall of drivers). Windows vraagt daarvoor één keer toestemming.\n\nDoorgaan?",
+                    "{0} item(s) need administrator rights (Program Files, ProgramData, HKEY_LOCAL_MACHINE, services, tasks, firewall or drivers). Windows will ask for permission once.\n\nContinue?",
                     adminItems.Count),
                 AppLocalization.T("Beheerdersrechten nodig", "Administrator rights needed"),
                 AppLocalization.T("Doorgaan", "Continue"),

@@ -29,7 +29,7 @@
                         <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}" Click="ItemCheckBox_Click"
                                   Foreground="{DynamicResource TextBr}" Margin="2,3">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding KindLabel}" Width="90" Foreground="{DynamicResource HintFg}"/>
+                                <TextBlock Text="{Binding KindLabel}" Width="110" Foreground="{DynamicResource HintFg}"/>
                                 <TextBlock Text="{Binding Path}"/>
                                 <TextBlock Text="{Binding AdminLabel}" Margin="10,0,0,0" Foreground="{DynamicResource HintFg}"/>
                             </StackPanel>

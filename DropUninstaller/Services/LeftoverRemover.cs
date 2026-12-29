@@ -29,13 +29,20 @@ public static class LeftoverRemover
     /// dialog per folder, which is exactly what this avoids.
     public static bool NeedsAdmin(LeftoverItem item)
     {
+        // Another program's uninstaller asks for rights itself if it needs them.
+        if (item.Kind == LeftoverKind.Program)
+            return false;
+
         if (IsElevated())
             return false;
 
-        if (item.Kind == LeftoverKind.RegistryKey)
-            return item.Path.StartsWith(@"HKEY_LOCAL_MACHINE\", StringComparison.OrdinalIgnoreCase);
-
-        return AdminFolders.Value.Any(folder => item.Path.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
+        return item.Kind switch
+        {
+            LeftoverKind.RegistryKey or LeftoverKind.RegistryValue =>
+                item.Path.StartsWith(@"HKEY_LOCAL_MACHINE\", StringComparison.OrdinalIgnoreCase),
+            LeftoverKind.Service or LeftoverKind.ScheduledTask or LeftoverKind.FirewallRule or LeftoverKind.DriverPackage => true,
+            _ => AdminFolders.Value.Any(folder => item.Path.StartsWith(folder, StringComparison.OrdinalIgnoreCase))
+        };
     }
 
     private static readonly Lazy<string[]> AdminFolders = new(() => new[]
@@ -59,14 +66,30 @@ public static class LeftoverRemover
         {
             try
             {
-                if (item.Kind is LeftoverKind.Folder or LeftoverKind.File)
+                switch (item.Kind)
                 {
-                    FileRecycler.RecycleToBin(item.Path);
-                }
-                else
-                {
-                    BackupRegistryKey(item.Path);
-                    DeleteRegistryKey(item.Path);
+                    case LeftoverKind.Folder or LeftoverKind.File:
+                        FileRecycler.RecycleToBin(item.Path);
+                        break;
+                    case LeftoverKind.RegistryKey:
+                        BackupRegistryKey(item.Path);
+                        DeleteRegistryKey(item.Path);
+                        break;
+                    case LeftoverKind.RegistryValue:
+                        BackupRegistryValue(item.Path, item.Name!);
+                        DeleteRegistryValue(item.Path, item.Name!);
+                        break;
+                    case LeftoverKind.Program:
+                        StartProgramUninstaller(item);
+                        break;
+                    default:
+                        // Services, tasks, firewall rules, drivers: only
+                        // through RemoveElevated (NeedsAdmin says so unless
+                        // this app already runs elevated).
+                        var failed = RemoveElevated(new[] { item });
+                        if (failed.Count > 0)
+                            throw new IOException(AppLocalization.T("nog aanwezig", "still present"));
+                        break;
                 }
             }
             catch (Exception ex)
@@ -89,20 +112,35 @@ public static class LeftoverRemover
         var toRemove = new List<LeftoverItem>();
         foreach (var item in items)
         {
-            if (item.Kind is LeftoverKind.Folder or LeftoverKind.File)
-            {
-                toRemove.Add(item);
-                continue;
-            }
-
             try
             {
-                BackupRegistryKey(item.Path);
+                // No backup, no delete — a failed one is reported as still
+                // present below. Files and folders go to the Recycle Bin, and a
+                // driver package can't be backed up (it's never ticked by itself).
+                switch (item.Kind)
+                {
+                    case LeftoverKind.RegistryKey:
+                        BackupRegistryKey(item.Path);
+                        break;
+                    case LeftoverKind.RegistryValue:
+                        BackupRegistryValue(item.Path, item.Name!);
+                        break;
+                    case LeftoverKind.Service:
+                        BackupRegistryKey($@"HKEY_LOCAL_MACHINE\{ServicesKey}\{item.Path}");
+                        break;
+                    case LeftoverKind.FirewallRule:
+                        BackupRegistryValue($@"HKEY_LOCAL_MACHINE\{SystemLeftoverScanner.FirewallRulesKey}", item.Path);
+                        break;
+                    case LeftoverKind.ScheduledTask:
+                        BackupScheduledTask(item.Path);
+                        break;
+                    case LeftoverKind.Program:
+                        continue; // not an elevated step: see Remove
+                }
                 toRemove.Add(item);
             }
             catch
             {
-                // No backup, no delete — it's reported as still present below.
             }
         }
 
@@ -116,13 +154,37 @@ public static class LeftoverRemover
         {
             // Single-quoted PowerShell literal: only ' itself needs escaping
             // (by doubling), so a folder/key name can't break out of it.
-            var literal = "'" + item.Path.Replace("'", "''") + "'";
-            if (item.Kind == LeftoverKind.Folder)
-                script.AppendLine($"[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory({literal}, 'OnlyErrorDialogs', 'SendToRecycleBin')");
-            else if (item.Kind == LeftoverKind.File)
-                script.AppendLine($"[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile({literal}, 'OnlyErrorDialogs', 'SendToRecycleBin')");
-            else
-                script.AppendLine($"Remove-Item -LiteralPath ('Registry::' + {literal}) -Recurse -Force");
+            static string Literal(string value) => "'" + value.Replace("'", "''") + "'";
+            var literal = Literal(item.Path);
+            switch (item.Kind)
+            {
+                case LeftoverKind.Folder:
+                    script.AppendLine($"[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory({literal}, 'OnlyErrorDialogs', 'SendToRecycleBin')");
+                    break;
+                case LeftoverKind.File:
+                    script.AppendLine($"[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile({literal}, 'OnlyErrorDialogs', 'SendToRecycleBin')");
+                    break;
+                case LeftoverKind.RegistryKey:
+                    script.AppendLine($"Remove-Item -LiteralPath ('Registry::' + {literal}) -Recurse -Force");
+                    break;
+                case LeftoverKind.RegistryValue:
+                    script.AppendLine($"Remove-ItemProperty -LiteralPath ('Registry::' + {literal}) -Name {Literal(item.Name!)} -Force");
+                    break;
+                case LeftoverKind.Service:
+                    script.AppendLine($"& sc.exe stop {literal} | Out-Null");
+                    script.AppendLine($"& sc.exe delete {literal} | Out-Null");
+                    break;
+                case LeftoverKind.ScheduledTask:
+                    script.AppendLine($"& schtasks.exe /delete /tn {literal} /f | Out-Null");
+                    break;
+                case LeftoverKind.FirewallRule:
+                    script.AppendLine($"Remove-NetFirewallRule -Name {literal} -ErrorAction SilentlyContinue");
+                    script.AppendLine($"Remove-ItemProperty -LiteralPath {Literal(@"Registry::HKEY_LOCAL_MACHINE\" + SystemLeftoverScanner.FirewallRulesKey)} -Name {literal} -ErrorAction SilentlyContinue");
+                    break;
+                case LeftoverKind.DriverPackage:
+                    script.AppendLine($"& pnputil.exe /delete-driver {literal} /uninstall /force | Out-Null");
+                    break;
+            }
         }
 
         var scriptPath = Path.Combine(Path.GetTempPath(), $"DropUninstaller-leftovers-{Guid.NewGuid():N}.ps1");
@@ -165,12 +227,28 @@ public static class LeftoverRemover
             return Directory.Exists(item.Path);
         if (item.Kind == LeftoverKind.File)
             return File.Exists(item.Path);
+        if (item.Kind == LeftoverKind.Program)
+            return false; // its uninstaller was started; it reports on itself
+        if (item.Kind == LeftoverKind.DriverPackage)
+            return File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "INF", item.Path));
+        if (item.Kind == LeftoverKind.ScheduledTask)
+            return ScheduledTaskExists(item.Path);
 
-        var (hive, subKey) = SplitRegistryPath(item.Path);
+        var (keyPath, valueName) = item.Kind switch
+        {
+            LeftoverKind.Service => ($@"HKEY_LOCAL_MACHINE\{ServicesKey}\{item.Path}", null),
+            LeftoverKind.FirewallRule => ($@"HKEY_LOCAL_MACHINE\{SystemLeftoverScanner.FirewallRulesKey}", item.Path),
+            LeftoverKind.RegistryValue => (item.Path, item.Name),
+            _ => (item.Path, (string?)null)
+        };
+
+        var (hive, subKey) = SplitRegistryPath(keyPath);
         try
         {
             using var key = hive.OpenSubKey(subKey);
-            return key is not null;
+            if (key is null)
+                return false;
+            return valueName is null || key.GetValue(valueName) is not null;
         }
         catch
         {
@@ -178,12 +256,121 @@ public static class LeftoverRemover
         }
     }
 
-    private static void BackupRegistryKey(string fullPath)
+    private const string ServicesKey = @"SYSTEM\CurrentControlSet\Services";
+
+    /// Starts the companion program's own uninstaller (see
+    /// SystemLeftoverScanner), trying the next way when one can't start.
+    private static void StartProgramUninstaller(LeftoverItem item)
+    {
+        var app = new RegistryUninstallScanner().ScanAll()
+            .FirstOrDefault(a => string.Equals(a.RegistryKeyPath, item.Path, StringComparison.OrdinalIgnoreCase))
+            ?? throw new IOException(AppLocalization.T("niet meer geïnstalleerd", "no longer installed"));
+
+        Exception? first = null;
+        foreach (var command in UninstallLauncher.Candidates(app))
+        {
+            try
+            {
+                using var _ = new UninstallLauncher().Launch(command);
+                return;
+            }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+            {
+                throw new OperationCanceledException("UAC prompt declined.", ex);
+            }
+            catch (Exception ex)
+            {
+                first ??= ex;
+            }
+        }
+
+        throw first ?? new IOException("No uninstaller.");
+    }
+
+    private static string BackupFile(string leaf, string extension)
     {
         Directory.CreateDirectory(BackupFolder);
-        var leaf = fullPath[(fullPath.LastIndexOf('\\') + 1)..];
         var safeLeaf = string.Concat(leaf.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-        var file = Path.Combine(BackupFolder, $"{DateTime.Now:yyyyMMdd-HHmmss}_{safeLeaf}.reg");
+        return Path.Combine(BackupFolder, $"{DateTime.Now:yyyyMMdd-HHmmss}_{safeLeaf}{extension}");
+    }
+
+    /// Writes a .reg file with just this one value (exporting the whole
+    /// key would, on import, also bring back values removed since).
+    private static void BackupRegistryValue(string keyPath, string valueName)
+    {
+        var (hive, subKey) = SplitRegistryPath(keyPath);
+        using var key = hive.OpenSubKey(subKey)
+            ?? throw new IOException($"'{keyPath}' not found.");
+        var kind = key.GetValueKind(valueName);
+        var value = key.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames)
+            ?? throw new IOException($"'{valueName}' not found.");
+
+        static string Quote(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+        static string Hex(IEnumerable<byte> bytes) => string.Join(",", bytes.Select(b => b.ToString("x2")));
+
+        var data = kind switch
+        {
+            RegistryValueKind.String => Quote((string)value),
+            RegistryValueKind.DWord => $"dword:{unchecked((uint)(int)value):x8}",
+            RegistryValueKind.ExpandString => "hex(2):" + Hex(Encoding.Unicode.GetBytes((string)value + "\0")),
+            RegistryValueKind.Binary => "hex:" + Hex((byte[])value),
+            RegistryValueKind.QWord => "hex(b):" + Hex(BitConverter.GetBytes((long)value)),
+            RegistryValueKind.MultiString => "hex(7):" + Hex(Encoding.Unicode.GetBytes(string.Join("\0", (string[])value) + "\0\0")),
+            _ => throw new IOException($"Can't back up a {kind} value.")
+        };
+
+        var text = $"Windows Registry Editor Version 5.00\r\n\r\n[{keyPath}]\r\n{Quote(valueName)}={data}\r\n";
+        var file = BackupFile($"{keyPath[(keyPath.LastIndexOf('\\') + 1)..]}_{valueName}", ".reg");
+        File.WriteAllText(file, text, Encoding.Unicode);
+    }
+
+    private static void DeleteRegistryValue(string keyPath, string valueName)
+    {
+        var (hive, subKey) = SplitRegistryPath(keyPath);
+        using var key = hive.OpenSubKey(subKey, writable: true);
+        key?.DeleteValue(valueName, throwOnMissingValue: false);
+    }
+
+    /// Saves the task's XML; `schtasks /create /tn <name> /xml <file>` puts it back.
+    private static void BackupScheduledTask(string taskPath)
+    {
+        var xml = WithTask(taskPath, task => (string)task.Xml)
+                  ?? throw new IOException($"Task '{taskPath}' could not be read.");
+        File.WriteAllText(BackupFile(taskPath.Trim('\\').Replace('\\', '_'), ".xml"), xml, Encoding.Unicode);
+    }
+
+    private static bool ScheduledTaskExists(string taskPath)
+    {
+        try
+        {
+            return WithTask(taskPath, _ => "yes") is not null;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    private static string? WithTask(string taskPath, Func<dynamic, string> read)
+    {
+        var type = Type.GetTypeFromProgID("Schedule.Service") ?? throw new IOException("Task Scheduler unavailable.");
+        dynamic service = Activator.CreateInstance(type)!;
+        service.Connect();
+        try
+        {
+            var slash = taskPath.LastIndexOf('\\');
+            var folder = service.GetFolder(slash <= 0 ? "\\" : taskPath[..slash]);
+            return read(folder.GetTask(taskPath[(slash + 1)..]));
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            return null; // not found
+        }
+    }
+
+    private static void BackupRegistryKey(string fullPath)
+    {
+        var file = BackupFile(fullPath[(fullPath.LastIndexOf('\\') + 1)..], ".reg");
 
         var startInfo = new ProcessStartInfo("reg.exe")
         {

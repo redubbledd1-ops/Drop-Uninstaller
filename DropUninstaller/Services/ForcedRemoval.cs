@@ -122,6 +122,22 @@ public static class ForcedRemoval
             Add(leftover, preselect: false);
         }
 
+        // Services, tasks, startup entries, firewall rules, shell extensions,
+        // drivers and companion programs. Dead ones (pointing at a file
+        // that's gone) are ticked; the rest — and drivers and companion
+        // programs always — are left for the user to decide.
+        var folders = (family?.Folders ?? Array.Empty<string>()).ToList();
+        if (folder is not null && !folders.Contains(folder, StringComparer.OrdinalIgnoreCase))
+            folders.Add(folder);
+        // Something pointing into the install folder goes along with it when
+        // that folder is ticked too.
+        var folderTicked = folder is not null && skipped is null && note is null;
+        foreach (var found in SystemLeftoverScanner.Scan(app, folders, installed, familyKeys))
+        {
+            var neverTicked = found.Item.Kind is LeftoverKind.DriverPackage or LeftoverKind.Program;
+            Add(found.Item, preselect: !neverTicked && (found.Dead || (folderTicked && found.InFolder)));
+        }
+
         return new Plan(items, preselected, skipped ?? note);
 
         void Add(LeftoverItem item, bool preselect)

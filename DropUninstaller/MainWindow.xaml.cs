@@ -2975,6 +2975,16 @@ public partial class MainWindow : Window
                         preselected.Add(item);
                 }
 
+                // Services, drivers, tasks, startup entries, firewall rules,
+                // shell extensions and companion programs it left behind.
+                foreach (var system in SystemLeftoverScanner.Scan(
+                             app, family.Folders, installed, family.All.Select(a => a.RegistryKeyPath).ToList()))
+                {
+                    found.Add(system.Item);
+                    if (system.Dead && system.Item.Kind is not (LeftoverKind.DriverPackage or LeftoverKind.Program))
+                        preselected.Add(system.Item);
+                }
+
                 var extra = droppedLnk is null ? Array.Empty<string>() : new[] { droppedLnk };
                 var shortcuts = LeftoverScanner.ScanShortcuts(app, installed, extra);
 
