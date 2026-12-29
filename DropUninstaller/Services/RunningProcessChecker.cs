@@ -11,18 +11,38 @@ public sealed class RunningProcessChecker
     /// InstallLocation/DisplayIcon/UninstallString folder — all of them, not
     /// just the first: a tray app, its updater and its helper processes all
     /// have to be gone before the uninstaller can replace/delete their files.
-    public List<Process> FindRunningProcesses(InstalledApp app)
+    ///
+    /// extraFolders: more folders of the same program (see ProgramFamily) —
+    /// for a bundle the visible entry only points at an installer cache,
+    /// while the program runs from its hidden MSI part's folder.
+    public List<Process> FindRunningProcesses(InstalledApp app, IEnumerable<string>? extraFolders = null)
     {
         var result = new List<Process>();
-        var referenceFolder = PathHelpers.GetReferenceFolder(app);
-        if (referenceFolder is null || !IsAppOwnFolder(referenceFolder))
-            return result;
+        var roots = new List<string>();
+        var exact = new List<string>();
 
-        // The folder right above also counts when it's still the app's own:
-        // an icon or uninstaller often sits in a subfolder ("...\Dell
-        // Display Manager 2\Icon") while the program runs one level up.
-        var parent = System.IO.Path.GetDirectoryName(referenceFolder);
-        var ownParent = parent is not null && IsAppOwnFolder(parent) ? parent : null;
+        var referenceFolder = PathHelpers.GetReferenceFolder(app);
+        if (referenceFolder is not null && IsAppOwnFolder(referenceFolder))
+        {
+            roots.Add(referenceFolder);
+
+            // The folder right above also counts when it's still the app's own:
+            // an icon or uninstaller often sits in a subfolder ("...\Dell
+            // Display Manager 2\Icon") while the program runs one level up.
+            var parent = System.IO.Path.GetDirectoryName(referenceFolder);
+            if (parent is not null && IsAppOwnFolder(parent))
+                exact.Add(parent);
+        }
+
+        foreach (var folder in extraFolders ?? Array.Empty<string>())
+        {
+            var normalized = PathHelpers.NormalizeFolder(folder);
+            if (normalized is not null && IsAppOwnFolder(normalized) && !roots.Contains(normalized))
+                roots.Add(normalized);
+        }
+
+        if (roots.Count == 0)
+            return result;
 
         var ownId = Environment.ProcessId;
         foreach (var process in Process.GetProcesses())
@@ -30,14 +50,13 @@ public sealed class RunningProcessChecker
             if (process.Id == ownId)
                 continue;
 
-            // Only processes inside the app's folder (or its own parent,
+            // Only processes inside the app's folders (or its own parent,
             // above). A process further up (explorer.exe in C:\Windows for
             // an MSI app's C:\Windows\Installer\{GUID} icon) is not the app.
             var processFolder = PathHelpers.GetFolder(GetExecutablePath(process));
             if (processFolder is not null &&
-                (processFolder == referenceFolder ||
-                 processFolder.StartsWith(referenceFolder + "\\", StringComparison.Ordinal) ||
-                 processFolder == ownParent))
+                (roots.Any(root => processFolder == root || processFolder.StartsWith(root + "\\", StringComparison.Ordinal)) ||
+                 exact.Contains(processFolder)))
                 result.Add(process);
             else
                 process.Dispose();

@@ -35,4 +35,8 @@ public partial class InfoDialog : Window
 
     public static void Show(Window owner, string message, string title, string okText, bool dark) =>
         new InfoDialog(owner, message, title, okText, dark).ShowDialog();
+
+    /// Same message without an owner window, for when the main window is hidden.
+    public static void ShowStandalone(string message, string title, string okText, bool dark) =>
+        new InfoDialog(null, message, title, okText, dark).ShowDialog();
 }

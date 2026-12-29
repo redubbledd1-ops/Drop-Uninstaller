@@ -43,7 +43,9 @@ public sealed class RegistryUninstallScanner
                 UninstallString = appKey.GetValue("UninstallString") as string,
                 QuietUninstallString = appKey.GetValue("QuietUninstallString") as string,
                 IsSystemComponent = (appKey.GetValue("SystemComponent") as int?) == 1,
-                RegistryKeyPath = appKey.Name
+                RegistryKeyPath = appKey.Name,
+                IsWindowsInstaller = (appKey.GetValue("WindowsInstaller") as int?) == 1,
+                BundleCachePath = appKey.GetValue("BundleCachePath") as string
             };
         }
     }

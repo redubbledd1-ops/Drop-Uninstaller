@@ -22,11 +22,18 @@ public static class ForcedRemoval
         IReadOnlySet<LeftoverItem> Preselected,
         string? InstallFolderNote);
 
-    public static Plan Build(AppMatchResult target, IReadOnlyCollection<InstalledApp> installed)
+    /// family: the program with its hidden parts (see ProgramFamily) — by
+    /// the time this runs, MakeSureProgramIsInactiveAsync has made sure none
+    /// of it runs or is still MSI-installed, so their entries and install
+    /// folder belong to this removal too.
+    public static Plan Build(AppMatchResult target, IReadOnlyCollection<InstalledApp> installed, ProgramFamily? family = null)
     {
         var app = target.App;
+        var familyKeys = new HashSet<string>(
+            (family?.All ?? new[] { app }).Select(a => a.RegistryKeyPath), StringComparer.OrdinalIgnoreCase);
+        familyKeys.Add(app.RegistryKeyPath);
         var others = installed
-            .Where(a => !string.Equals(a.RegistryKeyPath, app.RegistryKeyPath, StringComparison.OrdinalIgnoreCase))
+            .Where(a => !familyKeys.Contains(a.RegistryKeyPath))
             .ToList();
 
         var items = new List<LeftoverItem>();
@@ -35,6 +42,21 @@ public static class ForcedRemoval
         string? skipped = null;
         string? note = null;
         var (folder, fromInstallLocation) = FindInstallFolder(app);
+
+        // A bundle's own entry only points at its installer cache; the
+        // program's folder is the InstallLocation of a hidden part.
+        if (folder is null || (!fromInstallLocation && !LeftoverScanner.NameBelongsTo(Path.GetFileName(folder), app)))
+        {
+            foreach (var member in family?.Related ?? Array.Empty<InstalledApp>())
+            {
+                var (relatedFolder, relatedFromLocation) = FindInstallFolder(member);
+                if (relatedFolder is not null && relatedFromLocation)
+                {
+                    (folder, fromInstallLocation) = (relatedFolder, true);
+                    break;
+                }
+            }
+        }
 
         // Without InstallLocation the folder is guessed from the uninstaller
         // or icon path — which often is an installer cache (ProgramData\
@@ -71,6 +93,14 @@ public static class ForcedRemoval
 
         if (RegistryKeyExists(app.RegistryKeyPath))
             Add(new LeftoverItem(LeftoverKind.RegistryKey, app.RegistryKeyPath), preselect: true);
+
+        // The hidden parts' entries that are still there (a non-MSI one, or
+        // one whose uninstaller left it): same program, so ticked too.
+        foreach (var member in family?.Related ?? Array.Empty<InstalledApp>())
+        {
+            if (RegistryKeyExists(member.RegistryKeyPath))
+                Add(new LeftoverItem(LeftoverKind.RegistryKey, member.RegistryKeyPath), preselect: true);
+        }
 
         // The Start Menu shortcut, but only when it points into the folder
         // being removed (or at nothing any more) — a shortcut matched by name

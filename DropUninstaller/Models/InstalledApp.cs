@@ -30,6 +30,31 @@ public sealed class InstalledApp
     public bool IsSystemComponent { get; init; }
     public required string RegistryKeyPath { get; init; }
 
+    /// "WindowsInstaller"=1: an MSI product whose key name is its product
+    /// code, so `msiexec /x {code}` removes it (see ProductCode).
+    public bool IsWindowsInstaller { get; init; }
+
+    /// Set for a WiX/Burn bundle ("BundleCachePath"): the cached bundle
+    /// exe that takes `/uninstall`. A bundle's own entry is often the only
+    /// visible one — the MSI products it installed are hidden
+    /// (SystemComponent=1) and hold the real install folder.
+    public string? BundleCachePath { get; init; }
+
+    public bool IsBundle => !string.IsNullOrWhiteSpace(BundleCachePath);
+
+    /// The MSI product code ({GUID}) when this is a Windows Installer entry
+    /// keyed by it, else null.
+    public string? ProductCode
+    {
+        get
+        {
+            if (!IsWindowsInstaller)
+                return null;
+            var leaf = RegistryKeyPath[(RegistryKeyPath.LastIndexOf('\\') + 1)..];
+            return Guid.TryParse(leaf, out _) && leaf.StartsWith('{') ? leaf : null;
+        }
+    }
+
     /// True for a Microsoft Store (AppX/MSIX) package — these have no
     /// UninstallString and are removed via Remove-AppxPackage instead.
     public bool IsAppx { get; init; }

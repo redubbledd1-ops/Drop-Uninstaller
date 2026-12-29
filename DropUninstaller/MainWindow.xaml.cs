@@ -2359,9 +2359,9 @@ public partial class MainWindow : Window
     /// included), and only if it's still there after that, offer to
     /// terminate it — and only if Windows won't let us, send the user to
     /// Task Manager. Returns false when the user chose to stop.
-    private async Task<bool> StopRunningAppAsync(InstalledApp app)
+    private async Task<bool> StopRunningAppAsync(InstalledApp app, IEnumerable<string>? extraFolders = null)
     {
-        var processes = await Task.Run(() => new RunningProcessChecker().FindRunningProcesses(app));
+        var processes = await Task.Run(() => new RunningProcessChecker().FindRunningProcesses(app, extraFolders));
         if (processes.Count == 0)
             return true;
 
@@ -2469,14 +2469,24 @@ public partial class MainWindow : Window
             return;
         }
 
-        var uninstallString = selected.App.UninstallString ?? selected.App.QuietUninstallString;
-        if (string.IsNullOrWhiteSpace(uninstallString))
+        // Every way this program can be uninstalled, best first: its own
+        // UninstallString, then msiexec / the cached bundle exe / the quiet
+        // variant when that one can't be started.
+        var commands = UninstallLauncher.Candidates(selected.App);
+        if (commands.Count == 0)
         {
             await OfferForceRemoveAsync(selected, AppLocalization.TF("'{0}' heeft geen uninstaller (geen UninstallString in de registry).", "'{0}' has no uninstaller (no UninstallString in the registry).", selected.App.DisplayName));
             return;
         }
 
-        if (!await StopRunningAppAsync(selected.App))
+        var uninstallString = commands[0];
+
+        // The program as Windows really has it: for a bundle the visible
+        // entry points at an installer cache, while the program runs from
+        // the folder of its hidden MSI part.
+        var family = await Task.Run(() => ProgramFamily.Build(selected.App));
+
+        if (!await StopRunningAppAsync(selected.App, family.Folders))
             return;
 
         if (!_settings.InstantUninstall)
@@ -2498,16 +2508,33 @@ public partial class MainWindow : Window
                 return;
         }
 
-        Process uninstaller;
-        try
+        Process? uninstaller = null;
+        Exception? firstError = null;
+        foreach (var command in commands)
         {
-            uninstaller = new UninstallLauncher().Launch(uninstallString);
+            try
+            {
+                uninstaller = new UninstallLauncher().Launch(command);
+                break;
+            }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+            {
+                // The user declined the UAC prompt: that's a "no", not a
+                // broken uninstaller — don't try the next way.
+                return;
+            }
+            catch (Exception ex)
+            {
+                firstError ??= ex;
+                ErrorLog.Write(ex, $"Uninstall command failed for '{selected.App.DisplayName}': {command}");
+            }
         }
-        catch (Exception ex)
+
+        if (uninstaller is null)
         {
             // Most often: the uninstaller .exe is already gone (half-removed
             // program, deleted folder) — the case forcing is meant for.
-            await OfferForceRemoveAsync(selected, AppLocalization.TF("Kon de uninstaller van '{0}' niet starten:\n{1}", "Could not start the uninstaller of '{0}':\n{1}", selected.App.DisplayName, ex.Message));
+            await OfferForceRemoveAsync(selected, AppLocalization.TF("Kon de uninstaller van '{0}' niet starten:\n{1}", "Could not start the uninstaller of '{0}':\n{1}", selected.App.DisplayName, firstError?.Message ?? ""));
             return;
         }
 
@@ -2521,7 +2548,7 @@ public partial class MainWindow : Window
             selected.App.InstallLocation ?? selected.Shortcut?.TargetPath ?? "",
             selected.App.RegistryKeyPath);
 
-        WatchForLeftovers(selected.App);
+        WatchForLeftovers(selected.App, family);
     }
 
     /// Uninstallers started from here, by the app's registry key — so a
@@ -2567,15 +2594,21 @@ public partial class MainWindow : Window
                 await ProcessStopper.ForceStopAsync(new[] { uninstaller });
         }
 
-        // The program itself (and an uninstaller running from its folder).
-        if (!await StopRunningAppAsync(app))
+        // The program itself, its services and its hidden parts: removing
+        // just the entry of a program that's still installed or running
+        // would only hide it from Windows (seen with a VPN bundle whose
+        // service and MSI product stayed behind).
+        var family = await Task.Run(() => ProgramFamily.Build(app));
+        if (!await MakeSureProgramIsInactiveAsync(family))
             return;
 
         ForcedRemoval.Plan plan;
         using (new WaitCursor())
         {
             plan = await Task.Run(() =>
-                ForcedRemoval.Build(selected, new RegistryUninstallScanner().ScanAll().ToList()));
+                // The family from before any MSI part was uninstalled: its
+                // entries (and so their install folders) may be gone now.
+                ForcedRemoval.Build(selected, new RegistryUninstallScanner().ScanAll().ToList(), family));
         }
 
         if (plan.Items.Count == 0)
@@ -2602,6 +2635,154 @@ public partial class MainWindow : Window
         }
 
         Rescan();
+    }
+
+    /// Before a forced removal: nothing of the program may still run, and
+    /// none of its parts may still be installed through Windows Installer.
+    /// Offers to close what runs (processes and services) and to run the MSI
+    /// uninstaller of its hidden parts. Returns false when the user stops,
+    /// or when something can't be got rid of — force removing is then
+    /// refused rather than hiding a program that's still there.
+    private async Task<bool> MakeSureProgramIsInactiveAsync(ProgramFamily family)
+    {
+        var name = family.Main.DisplayName;
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            using var live = await Task.Run(family.CheckLive);
+            if (!live.IsAlive)
+                return true;
+
+            if (live.HasRunning)
+            {
+                var close = Ask(
+                    AppLocalization.TF(
+                        "'{0}' is nog actief op deze pc:\n\n{1}\n\nAls je het nu geforceerd verwijdert, verdwijnt het alleen uit de lijst van Windows terwijl het blijft draaien. Eerst afsluiten? Niet-opgeslagen werk erin gaat verloren.",
+                        "'{0}' is still active on this PC:\n\n{1}\n\nForce removing it now would only take it off Windows' list while it keeps running. Close it first? Unsaved work in it is lost.",
+                        name, DescribeLive(live)),
+                    AppLocalization.T("Programma is nog actief", "Program is still active"),
+                    AppLocalization.T("Afsluiten en doorgaan", "Close and continue"),
+                    AppLocalization.T("Annuleren", "Cancel"));
+                if (!close || !await StopLiveAsync(live))
+                    return false;
+                continue;
+            }
+
+            var uninstallParts = Ask(
+                AppLocalization.TF(
+                    "'{0}' is nog geïnstalleerd via Windows Installer:\n\n{1}\n\nAlleen de vermelding verwijderen zou het verbergen voor Windows terwijl het op je pc blijft. Eerst de uninstaller van deze onderdelen uitvoeren?",
+                    "'{0}' is still installed through Windows Installer:\n\n{1}\n\nRemoving only its entry would hide it from Windows while it stays on your PC. Run the uninstaller of these parts first?",
+                    name, DescribeLive(live)),
+                AppLocalization.T("Programma is nog geïnstalleerd", "Program is still installed"),
+                AppLocalization.T("Onderdelen de-installeren", "Uninstall parts"),
+                AppLocalization.T("Annuleren", "Cancel"));
+            if (!uninstallParts || !await UninstallMsiPartsAsync(live.RegisteredMsiProducts))
+                return false;
+        }
+
+        using var still = await Task.Run(family.CheckLive);
+        if (!still.IsAlive)
+            return true;
+
+        Inform(
+            AppLocalization.TF(
+                "'{0}' is nog niet weg:\n\n{1}\n\nGeforceerd verwijderen gaat daarom niet door: het programma zou dan onzichtbaar worden voor Windows terwijl het nog op je pc staat. Start de pc opnieuw op en probeer het daarna nog eens.",
+                "'{0}' is not gone yet:\n\n{1}\n\nSo force removal won't go ahead: the program would become invisible to Windows while it's still on your PC. Restart the PC and try again afterwards.",
+                name, DescribeLive(still)),
+            AppLocalization.T("Kan niet geforceerd verwijderen", "Can't force remove"));
+        return false;
+    }
+
+    /// One line per thing that's still there.
+    private static string DescribeLive(ProgramLiveState live)
+    {
+        var lines = new List<string>();
+        lines.AddRange(live.Processes.Select(SafeProcessName).Distinct(StringComparer.OrdinalIgnoreCase));
+        lines.AddRange(live.Services.Where(s => s.Running)
+            .Select(s => AppLocalization.TF("{0} (dienst)", "{0} (service)", s.DisplayName)));
+        lines.AddRange(live.RegisteredMsiProducts
+            .Select(p => AppLocalization.TF("{0} (Windows Installer)", "{0} (Windows Installer)", p.DisplayName)));
+        return string.Join("\n", lines.Select(l => "• " + l));
+    }
+
+    /// Closes the program's processes (politely first) and stops its
+    /// services. Whatever this app may not stop itself — services, and
+    /// processes running as administrator — goes to one elevated step.
+    private async Task<bool> StopLiveAsync(ProgramLiveState live)
+    {
+        List<Process> remaining;
+        using (new WaitCursor())
+        {
+            remaining = await ProcessStopper.CloseGracefullyAsync(live.Processes, TimeSpan.FromSeconds(5));
+            if (remaining.Count > 0)
+                remaining = await ProcessStopper.ForceStopAsync(remaining);
+        }
+
+        var services = live.Services.Where(s => s.Running).ToList();
+        if (remaining.Count == 0 && services.Count == 0)
+            return true;
+
+        try
+        {
+            var ids = remaining.Select(p => p.Id).ToList();
+            using (new WaitCursor())
+                await Task.Run(() => ProgramFamily.StopElevated(services, ids));
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write(ex, "Stopping program processes/services");
+            return true; // the next check shows what's still running
+        }
+    }
+
+    /// Runs `msiexec /x` for each hidden MSI part, one after the other.
+    /// False when the user declined a UAC prompt.
+    private static async Task<bool> UninstallMsiPartsAsync(IEnumerable<InstalledApp> products)
+    {
+        foreach (var product in products)
+        {
+            if (product.ProductCode is not { } code)
+                continue;
+            try
+            {
+                using var msi = new UninstallLauncher().Launch($"msiexec.exe /x {code}");
+                await msi.WaitForExitAsync();
+            }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+            {
+                return false;
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.Write(ex, $"msiexec /x {code}");
+            }
+        }
+
+        return true;
+    }
+
+    /// A yes/no question that also works while the main window is hidden
+    /// (a quick action waiting for its uninstall to finish).
+    private bool Ask(string message, string title, string yesText, string noText)
+    {
+        var dark = _settings.Theme == "dark";
+        return IsVisible
+            ? ConfirmDialog.Show(this, message, title, yesText, noText, dark)
+            : ConfirmDialog.ShowStandalone(message, title, yesText, noText, dark);
+    }
+
+    private void Inform(string message, string title)
+    {
+        var dark = _settings.Theme == "dark";
+        var ok = AppLocalization.T("OK", "OK");
+        if (IsVisible)
+            InfoDialog.Show(this, message, title, ok, dark);
+        else
+            InfoDialog.ShowStandalone(message, title, ok, dark);
     }
 
     private async void ForceRemoveAppMenuItem_Click(object sender, RoutedEventArgs e)
@@ -2679,7 +2860,8 @@ public partial class MainWindow : Window
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _droppedShortcuts =
         new(StringComparer.OrdinalIgnoreCase);
 
-    private void WatchForLeftovers(InstalledApp app) => _leftoverWatches.Add(WatchForLeftoversAsync(app));
+    private void WatchForLeftovers(InstalledApp app, ProgramFamily family) =>
+        _leftoverWatches.Add(WatchForLeftoversAsync(app, family));
 
     /// Launching an uninstaller isn't the same as it being done — the user
     /// can still be clicking through it, or cancel. Its registry key
@@ -2688,7 +2870,7 @@ public partial class MainWindow : Window
     /// list's auto-refresh, which may be switched off or paused while the
     /// window is hidden. Gives up silently after LeftoverWatchTimeout
     /// (cancelled, or an uninstaller that never removes its own key).
-    private async Task WatchForLeftoversAsync(InstalledApp app)
+    private async Task WatchForLeftoversAsync(InstalledApp app, ProgramFamily family)
     {
         var deadline = DateTime.UtcNow + LeftoverWatchTimeout;
         while (DateTime.UtcNow < deadline)
@@ -2697,12 +2879,67 @@ public partial class MainWindow : Window
             if (DeletionHistory.RegistryKeyExists(app.RegistryKeyPath))
                 continue;
 
-            await OfferLeftoverCleanup(app);
+            if (!await VerifyFullyRemovedAsync(family))
+                return;
+
+            await OfferLeftoverCleanup(app, family);
             return;
         }
     }
 
-    private async Task OfferLeftoverCleanup(InstalledApp app)
+    /// The entry being gone doesn't prove the program is: a bundle can drop
+    /// its own entry while its MSI part or service stays. Checked a few
+    /// times over ~10 seconds (an uninstaller may still be finishing up);
+    /// if something is still there, the user is told what, and offered to
+    /// remove the rest. False when the program is (still) not gone — the
+    /// leftover scan is skipped then, it'd only find the live program.
+    private async Task<bool> VerifyFullyRemovedAsync(ProgramFamily family)
+    {
+        if (_forceRemoved.Contains(family.Main.RegistryKeyPath))
+            return true;
+
+        for (var i = 0; i < 5; i++)
+        {
+            using var live = await Task.Run(family.CheckLive);
+            if (!live.IsAlive)
+                return true;
+            if (i < 4)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2));
+                continue;
+            }
+
+            await _leftoverDialogGate.WaitAsync();
+            try
+            {
+                if (!IsLoaded)
+                    return false;
+                if (!_isQuickAction && !IsVisible)
+                    ShowFromTray();
+
+                var removeRest = Ask(
+                    AppLocalization.TF(
+                        "De uninstaller van '{0}' is klaar en het staat niet meer in de lijst, maar het is niet volledig verwijderd:\n\n{1}\n\nDe rest ook verwijderen?",
+                        "The uninstaller of '{0}' has finished and it's no longer listed, but it wasn't fully removed:\n\n{1}\n\nRemove the rest too?",
+                        family.Main.DisplayName, DescribeLive(live)),
+                    AppLocalization.T("Niet volledig verwijderd", "Not fully removed"),
+                    AppLocalization.T("Rest verwijderen", "Remove the rest"),
+                    AppLocalization.T("Niet nu", "Not now"));
+                if (!removeRest)
+                    return false;
+            }
+            finally
+            {
+                _leftoverDialogGate.Release();
+            }
+
+            return await MakeSureProgramIsInactiveAsync(family);
+        }
+
+        return true;
+    }
+
+    private async Task OfferLeftoverCleanup(InstalledApp app, ProgramFamily family)
     {
         // Already handled in full by a forced removal.
         if (_forceRemoved.Contains(app.RegistryKeyPath))
@@ -2721,6 +2958,23 @@ public partial class MainWindow : Window
             {
                 var installed = new RegistryUninstallScanner().ScanAll().ToList();
                 var found = LeftoverScanner.Scan(app, installed);
+
+                // The program's own install folders (also those of hidden
+                // parts, e.g. Program Files\Vendor\1.2.3 of a bundle) when
+                // the uninstaller left them: the scanner only looks in
+                // AppData/ProgramData. Ticked only when named after the app.
+                foreach (var folder in family.Folders)
+                {
+                    if (!Directory.Exists(folder)
+                        || found.Any(i => string.Equals(i.Path.TrimEnd('\\'), folder, StringComparison.OrdinalIgnoreCase))
+                        || ForcedRemoval.CheckInstallFolder(folder, installed) is not null)
+                        continue;
+                    var item = new LeftoverItem(LeftoverKind.Folder, folder);
+                    found.Add(item);
+                    if (LeftoverScanner.NameBelongsTo(Path.GetFileName(folder), app))
+                        preselected.Add(item);
+                }
+
                 var extra = droppedLnk is null ? Array.Empty<string>() : new[] { droppedLnk };
                 var shortcuts = LeftoverScanner.ScanShortcuts(app, installed, extra);
 
